@@ -15,8 +15,10 @@ Parent spec: `docs/superpowers/specs/2026-10-11-restorebymaya-design.md` (still 
 New sections: Testimoniale slider, Vouchere cadou panel. Upgraded: Despre→Maya person-block, per-service CTAs, FAQ +2 entries. Technical: anchors/CLS/a11y/SEO. No palette/font/nav changes. No invented people/copy — all new human content is marked TBD slots.
 
 ## 3. Components
+### 3.0 Gallery before/after (extends existing `#galerie`, same section)
+- Append a before/after pair: two labeled placeholder tiles (`assets/before-tbd.jpg`, `assets/after-tbd.jpg`) with `ÎNAINTE` / `DUPĂ` labels and a caption "Rezultate reale — fotografii în curând (TBD)". Graceful missing-asset handling: tiles render as styled placeholder blocks (sage-tinted, centered label) when files are absent — no broken images. Consent note in code comment: publish only client-consented photos.
 ### 3.1 Testimoniale (`#testimoniale`, after `#preturi`, before `#despre`)
-- Accessible slider: 3 slides (`REVIEW-TBD-1..3`), each quote + name/initial + service tag. Prev/next `<button type="button" aria-label>`, keyboard operable, pause on hover/focus, no autorotation by default (motion restraint; rotation only if user enables — default static with manual dots? DECISION: manual prev/next + dots, NO autoplay — calmest, avoids pause-control complexity). `aria-live="polite"` announces slide position ("Recenzia 2 din 3"). `aria-roledescription="carousel"`.
+- Accessible slider: 3 slides (`REVIEW-TBD-1..3`), each quote + name/initial + service tag. Styled as MESSAGE cards (chat-bubble look à la WhatsApp/Messenger: cream bubble, sender name header, time-ago line) so real message screenshots/texts drop in 1:1 later. Prev/next `<button type="button" aria-label>`, keyboard operable, pause on hover/focus, no autorotation by default (motion restraint; rotation only if user enables — default static with manual dots? DECISION: manual prev/next + dots, NO autoplay — calmest, avoids pause-control complexity). `aria-live="polite"` announces slide position ("Recenzia 2 din 3"). `aria-roledescription="carousel"`.
 - No-JS fallback: all 3 quotes visible stacked (slider enhances only).
 - Placeholder copy explicitly marked: `TBD — înlocuiește cu recenzie reală` (structure-first per user).
 ### 3.2 Maya person-block (replaces `#despre` inner, same id/anchor)
