@@ -7,3 +7,5 @@ body{font-family:'Jost',system-ui,sans-serif;background:var(--cream);color:var(-
 .text-cream{color:var(--cream)}
 .reveal{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s ease}
 .reveal.visible{opacity:1;transform:none}
+.stickybar{display:none}
+@media(max-width:768px){.stickybar{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:50;background:var(--sage-deep);color:#fff}.stickybar a{flex:1;text-align:center;padding:.9rem;font-weight:600}.stickybar a+a{border-left:1px solid rgba(255,255,255,.25)}body{padding-bottom:3.2rem}}
