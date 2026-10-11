@@ -1,0 +1,9 @@
+:root{--sage:#6B8A7D;--sage-deep:#4E665C;--cream:#F7F3EA;--ink:#2B3330;--gold:#C9A86A}
+html{scroll-behavior:smooth}
+body{font-family:'Jost',system-ui,sans-serif;background:var(--cream);color:var(--ink)}
+.font-serif-d{font-family:'Cormorant Garamond',Georgia,serif}
+.font-script{font-family:'Pinyon Script',cursive}
+.bg-sage{background:var(--sage)}.bg-sage-deep{background:var(--sage-deep)}.bg-cream{background:var(--cream)}
+.text-cream{color:var(--cream)}
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s ease}
+.reveal.visible{opacity:1;transform:none}
