@@ -19,3 +19,11 @@ h1,h2{text-wrap:balance}
 #preturi strong,.price{font-variant-numeric:tabular-nums}
 body{touch-action:manipulation}
 a{-webkit-tap-highlight-color:rgba(107,138,125,.3)}
+.rz-card{border:2px solid transparent;cursor:pointer}
+.rz-card.rz-sel{border-color:var(--sage)}
+.rz-chip-on{background:var(--sage);color:#fff;border-color:var(--sage)}
+.rz-pdot{width:.6rem;height:.6rem;border-radius:9999px;background:var(--ink);opacity:.25;display:inline-block}
+.rz-pdot.on{opacity:1;background:var(--sage-deep)}
+.rz-day{min-width:4.2rem}
+.rz-err{color:#B3261E;font-size:.85rem;margin-top:.25rem}
+#rz-next1:disabled{opacity:.45;cursor:not-allowed}
