@@ -27,3 +27,4 @@ a{-webkit-tap-highlight-color:rgba(107,138,125,.3)}
 .rz-day{min-width:4.2rem}
 .rz-err{color:#B3261E;font-size:.85rem;margin-top:.25rem}
 #rz-next1:disabled{opacity:.45;cursor:not-allowed}
+#langsw button{padding:.3rem .55rem;border-radius:9999px;opacity:.6}#langsw button.on{background:var(--sage-deep);color:#fff;opacity:1}
