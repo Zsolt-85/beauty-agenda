@@ -17,7 +17,7 @@ const BOOKING_CONFIG = {
   copy: {
     step1Title: "Alege ritualul", step2Title: "Când ți-ar conveni", step2Hint: "Alegi o preferință — ora exactă o stabilim pe WhatsApp.",
     step3Title: "Datele tale", back: "← Înapoi", next: "Continuă →", send: "Trimite cererea pe WhatsApp",
-    errName: "Scrie numele (minimum 2 litere).", errPhone: "Scrie un număr valid (ex. 0723 770 233)."
+    errName: "Scrie numele (minimum 2 litere).", errPhone: "Scrie un număr valid (ex. 0770 441 923)."
   }
 };
 const BookingState = { step: 1, serviceId: null, optIdx: 0, dayISO: null, dayPart: null, name: "", phone: "" };
@@ -48,7 +48,7 @@ function renderRz() {
   } else {
     const s = rzService(); const o = s.options[BookingState.optIdx];
     const part = BOOKING_CONFIG.dayParts.find(p => p.id === BookingState.dayPart);
-    mount.innerHTML = '<h3 class="font-serif-d text-2xl text-center">' + BOOKING_CONFIG.copy.step3Title + '</h3><div class="max-w-md mx-auto mt-5 bg-white rounded-2xl p-5 shadow text-sm"><p><strong>' + s.name + "</strong> — " + o.duration + " • " + o.price + "</p><p class='opacity-70 mt-1'>Preferință: " + BookingState.dayISO + " • " + (part ? part.label : "") + '</p><label class="block mt-4">Nume<input id="rz-name" name="name" autocomplete="name" class="mt-1 w-full rounded-xl border px-3 py-2" value="' + BookingState.name.replace(/"/g, "&quot;") + '"></label><label class="block mt-3">Telefon<input id="rz-phone" name="phone" autocomplete="tel" inputmode="tel" class="mt-1 w-full rounded-xl border px-3 py-2" value="' + BookingState.phone.replace(/"/g, "&quot;") + '"></label><p id="rz-err" class="rz-err" aria-live="polite"></p><div class="flex justify-center gap-3 mt-5"><button type="button" id="rz-back3" class="rounded-full px-6 py-3 border">' + BOOKING_CONFIG.copy.back + '</button><a id="rz-send" data-rbm="whatsapp" href="https://wa.me/40723770233" target="_blank" class="bg-sage rounded-full px-7 py-3 font-medium" style="color:#fff">' + BOOKING_CONFIG.copy.send + "</a></div></div>";
+    mount.innerHTML = '<h3 class="font-serif-d text-2xl text-center">' + BOOKING_CONFIG.copy.step3Title + '</h3><div class="max-w-md mx-auto mt-5 bg-white rounded-2xl p-5 shadow text-sm"><p><strong>' + s.name + "</strong> — " + o.duration + " • " + o.price + "</p><p class='opacity-70 mt-1'>Preferință: " + BookingState.dayISO + " • " + (part ? part.label : "") + '</p><label class="block mt-4">Nume<input id="rz-name" name="name" autocomplete="name" class="mt-1 w-full rounded-xl border px-3 py-2" value="' + BookingState.name.replace(/"/g, "&quot;") + '"></label><label class="block mt-3">Telefon<input id="rz-phone" name="phone" autocomplete="tel" inputmode="tel" class="mt-1 w-full rounded-xl border px-3 py-2" value="' + BookingState.phone.replace(/"/g, "&quot;") + '"></label><p id="rz-err" class="rz-err" aria-live="polite"></p><div class="flex justify-center gap-3 mt-5"><button type="button" id="rz-back3" class="rounded-full px-6 py-3 border">' + BOOKING_CONFIG.copy.back + '</button><a id="rz-send" data-rbm="whatsapp" href="https://wa.me/40770441923" target="_blank" class="bg-sage rounded-full px-7 py-3 font-medium" style="color:#fff">' + BOOKING_CONFIG.copy.send + "</a></div></div>";
     const nm = document.getElementById("rz-name"), ph = document.getElementById("rz-phone");
     nm.oninput = () => { BookingState.name = nm.value; }; ph.oninput = () => { BookingState.phone = ph.value; };
     document.getElementById("rz-back3").onclick = () => { BookingState.step = 2; renderRz(); };
@@ -66,7 +66,7 @@ function rzMessage() {
   const d = new Date(BookingState.dayISO + "T12:00:00");
   const dayLabel = new Intl.DateTimeFormat("ro-RO", { weekday: "long", day: "numeric", month: "long" }).format(d);
   const text = "Bună Maya! Vreau " + s.name + " (" + o.duration + ") — " + o.price + ". Prefer " + dayLabel + " " + (part ? part.label.toLowerCase() : "") + ". Nume: " + BookingState.name.trim() + ", Tel: " + rzNormPhone(BookingState.phone) + ". Cod " + (window.RBM ? window.RBM.promo : "RESTORE10");
-  return "https://wa.me/40723770233?text=" + encodeURIComponent(text);
+  return "https://wa.me/40770441923?text=" + encodeURIComponent(text);
 }
 }
 document.addEventListener("DOMContentLoaded", renderRz);
