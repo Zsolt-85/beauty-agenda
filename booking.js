@@ -35,6 +35,38 @@ function renderRz() {
     mount.querySelectorAll("[data-rz-opt]").forEach(b => b.onclick = () => { BookingState.optIdx = +b.getAttribute("data-rz-opt"); renderRz(); });
     const n1 = document.getElementById("rz-next1"); if (n1) n1.onclick = () => { if (BookingState.serviceId) { BookingState.step = 2; renderRz(); } };
   }
-  // === TASKS 2-3 APPEND BELOW ===
+  else if (BookingState.step === 2) {
+    const days = []; const now = new Date();
+    for (let k = 0; k < BOOKING_CONFIG.daysAhead; k++) { const d = new Date(now); d.setDate(now.getDate() + k); days.push(d); }
+    const fmt = d => new Intl.DateTimeFormat("ro-RO", { weekday: "short", day: "numeric", month: "short" }).format(d);
+    const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    mount.innerHTML = '<h3 class="font-serif-d text-2xl text-center">' + BOOKING_CONFIG.copy.step2Title + '</h3><p class="text-center text-sm opacity-60 mt-1">' + BOOKING_CONFIG.copy.step2Hint + '</p><div class="flex gap-2 mt-5 overflow-x-auto pb-2">' + days.map(d => '<button type="button" data-rz-day="' + iso(d) + '" aria-pressed="' + (BookingState.dayISO === iso(d)) + '" class="rz-day shrink-0 rounded-2xl border px-3 py-2 text-sm' + (BookingState.dayISO === iso(d) ? ' rz-chip-on' : '') + '">' + fmt(d) + "</button>").join("") + '</div><div class="flex flex-wrap justify-center gap-2 mt-4">' + BOOKING_CONFIG.dayParts.map(p => '<button type="button" data-rz-part="' + p.id + '" aria-pressed="' + (BookingState.dayPart === p.id) + '" class="rounded-full border px-4 py-2 text-sm' + (BookingState.dayPart === p.id ? ' rz-chip-on' : '') + '">' + p.label + ' <span class="opacity-60">(' + p.hint + ")</span></button>").join("") + '</div><div class="flex justify-center gap-3 mt-6"><button type="button" id="rz-back2" class="rounded-full px-6 py-3 border">' + BOOKING_CONFIG.copy.back + '</button><button type="button" id="rz-next2" class="bg-sage rounded-full px-7 py-3 font-medium" style="color:#fff"' + (BookingState.dayISO && BookingState.dayPart ? "" : " disabled") + ">" + BOOKING_CONFIG.copy.next + "</button></div>";
+    mount.querySelectorAll("[data-rz-day]").forEach(b => b.onclick = () => { BookingState.dayISO = b.getAttribute("data-rz-day"); renderRz(); });
+    mount.querySelectorAll("[data-rz-part]").forEach(b => b.onclick = () => { BookingState.dayPart = b.getAttribute("data-rz-part"); renderRz(); });
+    document.getElementById("rz-back2").onclick = () => { BookingState.step = 1; renderRz(); };
+    const n2 = document.getElementById("rz-next2"); if (n2) n2.onclick = () => { if (BookingState.dayISO && BookingState.dayPart) { BookingState.step = 3; renderRz(); } };
+  } else {
+    const s = rzService(); const o = s.options[BookingState.optIdx];
+    const part = BOOKING_CONFIG.dayParts.find(p => p.id === BookingState.dayPart);
+    mount.innerHTML = '<h3 class="font-serif-d text-2xl text-center">' + BOOKING_CONFIG.copy.step3Title + '</h3><div class="max-w-md mx-auto mt-5 bg-white rounded-2xl p-5 shadow text-sm"><p><strong>' + s.name + "</strong> — " + o.duration + " • " + o.price + "</p><p class='opacity-70 mt-1'>Preferință: " + BookingState.dayISO + " • " + (part ? part.label : "") + '</p><label class="block mt-4">Nume<input id="rz-name" name="name" autocomplete="name" class="mt-1 w-full rounded-xl border px-3 py-2" value="' + BookingState.name.replace(/"/g, "&quot;") + '"></label><label class="block mt-3">Telefon<input id="rz-phone" name="phone" autocomplete="tel" inputmode="tel" class="mt-1 w-full rounded-xl border px-3 py-2" value="' + BookingState.phone.replace(/"/g, "&quot;") + '"></label><p id="rz-err" class="rz-err" aria-live="polite"></p><div class="flex justify-center gap-3 mt-5"><button type="button" id="rz-back3" class="rounded-full px-6 py-3 border">' + BOOKING_CONFIG.copy.back + '</button><a id="rz-send" data-rbm="whatsapp" href="https://wa.me/40723770233" target="_blank" class="bg-sage rounded-full px-7 py-3 font-medium" style="color:#fff">' + BOOKING_CONFIG.copy.send + "</a></div></div>";
+    const nm = document.getElementById("rz-name"), ph = document.getElementById("rz-phone");
+    nm.oninput = () => { BookingState.name = nm.value; }; ph.oninput = () => { BookingState.phone = ph.value; };
+    document.getElementById("rz-back3").onclick = () => { BookingState.step = 2; renderRz(); };
+    const send = document.getElementById("rz-send"); send.onclick = e => { const err = rzValidate(); const box = document.getElementById("rz-err"); if (err) { e.preventDefault(); box.textContent = err; (BookingState.name.trim().length < 2 ? nm : ph).focus(); return; } box.textContent = ""; send.href = rzMessage(); };
+  }
+function rzNormPhone(p) { const d = p.replace(/[\s.\-()/]/g, ""); const m = d.match(/^(\+40|0040|0)?(7\d{8})$/); return m ? "+40" + m[2] : null; }
+function rzValidate() {
+  if (BookingState.name.trim().length < 2) return BOOKING_CONFIG.copy.errName;
+  if (!rzNormPhone(BookingState.phone)) return BOOKING_CONFIG.copy.errPhone;
+  return null;
+}
+function rzMessage() {
+  const s = rzService(); const o = s.options[BookingState.optIdx];
+  const part = BOOKING_CONFIG.dayParts.find(p => p.id === BookingState.dayPart);
+  const d = new Date(BookingState.dayISO + "T12:00:00");
+  const dayLabel = new Intl.DateTimeFormat("ro-RO", { weekday: "long", day: "numeric", month: "long" }).format(d);
+  const text = "Bună Maya! Vreau " + s.name + " (" + o.duration + ") — " + o.price + ". Prefer " + dayLabel + " " + (part ? part.label.toLowerCase() : "") + ". Nume: " + BookingState.name.trim() + ", Tel: " + rzNormPhone(BookingState.phone) + ". Cod " + (window.RBM ? window.RBM.promo : "RESTORE10");
+  return "https://wa.me/40723770233?text=" + encodeURIComponent(text);
+}
 }
 document.addEventListener("DOMContentLoaded", renderRz);
