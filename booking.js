@@ -2,11 +2,11 @@ const BOOKING_CONFIG = {
   daysAhead: 14,
   services: [
     { id: "relax", name: "Masaj de relaxare", options: [{ duration: "50 min", price: "100 lei" }] },
-    { id: "terapeutic", name: "Masaj terapeutic", options: [{ duration: "50 min", price: "140 lei" }, { duration: "zonă 20–25 min", price: "80 lei" }] },
+    { id: "terapeutic", name: "Masaj terapeutic", options: [{ duration: "50 min", price: "140 lei" }, { duration: "zonă 20 min", price: "60 lei" }] },
     { id: "reflexo", name: "Reflexoterapie", options: [{ duration: "40 min", price: "100 lei" }] },
     { id: "anticelulitic", name: "Masaj anticelulitic manual", options: [{ duration: "50 min", price: "130 lei" }] },
-    { id: "facial", name: "Masaj facial japonez", options: [{ duration: "50 min", price: "110 lei" }, { duration: "40 min", price: "90 lei" }, { duration: "express 15 min", price: "30 lei" }] },
-    { id: "glow", name: "Relax & Glow", options: [{ duration: "facial 30 min + relaxare 50 min", price: "150 lei" }] },
+    { id: "facial", name: "Masaj facial japonez", options: [{ duration: "50 min", price: "120 lei" }, { duration: "40 min", price: "90 lei" }, { duration: "express 15 min", price: "40 lei" }] },
+    { id: "glow", name: "Relax & Glow", options: [{ duration: "facial 30 min + relaxare 50 min", price: "140 lei" }] },
     { id: "relief", name: "Relax & Relief", options: [{ duration: "relaxare 50 min + terapeutic 20–25 min", price: "150 lei" }] }
   ],
   dayParts: [

@@ -23,11 +23,11 @@ const TRANSLATIONS = {
     svc3: { name: "Reflexoterapie", desc: "Stimularea punctelor din talpă pentru echilibru.", cta: "Rezervă reflexoterapie" },
     svc4: { name: "Anticelulitic manual", desc: "Tehnici manuale ferme pentru tonus și fermitate.", cta: "Rezervă anticelulitic" },
     svc5: { name: "Facial japonez", desc: "Lifting natural, drenaj, glow.", cta: "Rezervă facial japonez" },
-    pkg: { desc1: "Facial 30 min + relaxare 50 min — 150 lei", desc2: "Relaxare 50 min + terapeutic 20–25 min — 150 lei", cta: "Rezervă pachetul" },
+    pkg: { desc1: "Facial 30 min + relaxare 50 min — 140 lei", desc2: "Relaxare 50 min + terapeutic 20–25 min — 150 lei", cta: "Rezervă pachetul" },
     prices: {
       title: "Prețuri", note: "Listă orientativă — prețurile finale se confirmă la programare.",
       row1: "Masaj de relaxare — 50 min", row2: "Masaj terapeutic — 50 min",
-      row3: "Terapeutic zonă (cervicală/lombară/picioare) — 20–25 min",
+      row3: "Terapeutic zonă (cervicală/lombară/picioare) — 20 min",
       row4: "Reflexoterapie — 40 min", row5: "Anticelulitic manual — 50 min",
       row6: "Facial japonez — 50 / 40 / 15 min"
     },
@@ -92,11 +92,11 @@ const TRANSLATIONS = {
     svc3: { name: "Reflexológia", desc: "A talp pontjainak stimulálása az egyensúlyért.", cta: "Reflexológia foglalása" },
     svc4: { name: "Kézi anticellulit masszázs", desc: "Határozott kézi technikák a tónusért és a feszességért.", cta: "Anticellulit masszázs foglalása" },
     svc5: { name: "Japán arcmasszázs", desc: "Természetes lifting, drenázs, ragyogás.", cta: "Japán arcmasszázs foglalása" },
-    pkg: { desc1: "Arcmasszázs 30 min + relaxáló masszázs 50 min — 150 lei", desc2: "Relaxáló masszázs 50 min + terápiás 20–25 min — 150 lei", cta: "Csomag foglalása" },
+    pkg: { desc1: "Arcmasszázs 30 min + relaxáló masszázs 50 min — 140 lei", desc2: "Relaxáló masszázs 50 min + terápiás 20–25 min — 150 lei", cta: "Csomag foglalása" },
     prices: {
       title: "Árak", note: "Tájékoztató lista — a végleges árakat foglaláskor egyeztetjük.",
       row1: "Relaxáló masszázs — 50 min", row2: "Terápiás masszázs — 50 min",
-      row3: "Terápiás zóna (nyak/derék/láb) — 20–25 min",
+      row3: "Terápiás zóna (nyak/derék/láb) — 20 min",
       row4: "Reflexológia — 40 min", row5: "Kézi anticellulit masszázs — 50 min",
       row6: "Japán arcmasszázs — 50 / 40 / 15 min"
     },
@@ -161,11 +161,11 @@ const TRANSLATIONS = {
     svc3: { name: "Reflexology", desc: "Stimulating points on the soles of the feet for balance.", cta: "Book reflexology" },
     svc4: { name: "Manual anti-cellulite massage", desc: "Firm manual techniques for tone and firmness.", cta: "Book an anti-cellulite massage" },
     svc5: { name: "Japanese facial massage", desc: "Natural lifting, drainage and glow.", cta: "Book a Japanese facial" },
-    pkg: { desc1: "30-min facial + 50-min relaxation — 150 lei", desc2: "50-min relaxation + 20–25-min therapeutic — 150 lei", cta: "Book the package" },
+    pkg: { desc1: "30-min facial + 50-min relaxation — 140 lei", desc2: "50-min relaxation + 20–25-min therapeutic — 150 lei", cta: "Book the package" },
     prices: {
       title: "Prices", note: "Indicative list — final prices are confirmed when booking.",
       row1: "Relaxation massage — 50 min", row2: "Therapeutic massage — 50 min",
-      row3: "Therapeutic zone (neck/lower back/legs) — 20–25 min",
+      row3: "Therapeutic zone (neck/lower back/legs) — 20 min",
       row4: "Reflexology — 40 min", row5: "Manual anti-cellulite massage — 50 min",
       row6: "Japanese facial massage — 50 / 40 / 15 min"
     },
