@@ -17,11 +17,13 @@ import {
   activateProfile,
   addAvailabilityException,
   addAvailabilityRule,
+  addComplementaryService,
   addService,
   approveProfile,
   getAdminState,
   pauseProfile,
   registerProvider,
+  removeComplementaryService,
 } from "@/lib/admin";
 import type { RegisterProviderInput } from "@/lib/db/types";
 
@@ -105,6 +107,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       case "addAvailabilityException":
         requireAdmin(request);
         return NextResponse.json(await addAvailabilityException(body), { status: 201 });
+
+      case "addComplementary":
+        requireAdmin(request);
+        return NextResponse.json(await addComplementaryService(body), { status: 201 });
+
+      case "removeComplementary":
+        requireAdmin(request);
+        return NextResponse.json(await removeComplementaryService(body));
 
       default:
         throw new RouteError(`Unknown action: ${String(body.action)}`);

@@ -5,6 +5,7 @@ import type {
   AdminAction,
   AvailabilityException,
   AvailabilityRule,
+  ComplementaryService,
   Profile,
   Service,
 } from "@/lib/db/types";
@@ -15,7 +16,17 @@ interface AdminPayload {
   services: Service[];
   availabilityRules: AvailabilityRule[];
   availabilityExceptions: AvailabilityException[];
+  complementaryServices: ComplementaryService[];
 }
+
+const COMPLEMENTARY_CATEGORIES = [
+  "massage",
+  "nails",
+  "facial",
+  "reflexology",
+  "physiotherapy",
+  "brows",
+];
 
 const WEEKDAYS = [
   "Sunday",
@@ -87,6 +98,16 @@ export default function AdminPage() {
     (profile) => profile.status === "active",
   );
   const profileId = selectedProfileId || activeProfiles[0]?.id || "";
+  const categoryOptions = [
+    ...new Set([
+      ...COMPLEMENTARY_CATEGORIES,
+      ...(data?.complementaryServices ?? []).flatMap((pair) => [
+        pair.category,
+        pair.suggested_category,
+      ]),
+      ...(data?.profiles ?? []).map((profile) => profile.category),
+    ]),
+  ].sort();
 
   return (
     <main>
@@ -304,6 +325,66 @@ export default function AdminPage() {
                 </button>
               </form>
             </fieldset>
+          </section>
+
+          <section data-testid="complementary-editor">
+            <h2>Complementary services map</h2>
+            <p>
+              Category pairings used for discovery suggestions. This is one
+              curated map for everyone, not a paid or per-client placement.
+            </p>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                void post({
+                  action: "addComplementary",
+                  category: String(form.get("category") ?? ""),
+                  suggestedCategory: String(form.get("suggestedCategory") ?? ""),
+                });
+              }}
+            >
+              <div>
+                <label htmlFor="complementary-category">Source category</label>
+                <select id="complementary-category" name="category" required>
+                  {categoryOptions.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="complementary-suggested">Suggested category</label>
+                <select
+                  id="complementary-suggested"
+                  name="suggestedCategory"
+                  required
+                >
+                  {categoryOptions.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button type="submit">Add suggestion</button>
+            </form>
+            <ul>
+              {data.complementaryServices.map((pair) => (
+                <li key={pair.id}>
+                  {pair.category} → {pair.suggested_category}{" "}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void post({ action: "removeComplementary", id: pair.id })
+                    }
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
           </section>
 
           <section>

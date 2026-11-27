@@ -12,7 +12,10 @@
 
 import { randomUUID } from "node:crypto";
 import { BUSINESS } from "@/lib/config";
-import type { RegisterProviderInput } from "@/lib/db/types";
+import type {
+  ComplementaryService,
+  RegisterProviderInput,
+} from "@/lib/db/types";
 import { normalizePhone } from "@/lib/phone";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -141,20 +144,28 @@ async function requireActiveProfile(id: string): Promise<void> {
 /** Everything the console needs; callable only after the route checks ADMIN_SECRET. */
 export async function getAdminState() {
   const supabase = getSupabaseAdminClient();
-  const [profiles, adminActions, services, availabilityRules, availabilityExceptions] =
-    await Promise.all([
-      supabase.from("profiles").select("*").order("created_at", { ascending: true }),
-      supabase.from("admin_actions").select("*").order("created_at", { ascending: true }),
-      supabase.from("services").select("*"),
-      supabase.from("availability_rules").select("*"),
-      supabase.from("availability_exceptions").select("*"),
-    ]);
+  const [
+    profiles,
+    adminActions,
+    services,
+    availabilityRules,
+    availabilityExceptions,
+    complementaryServices,
+  ] = await Promise.all([
+    supabase.from("profiles").select("*").order("created_at", { ascending: true }),
+    supabase.from("admin_actions").select("*").order("created_at", { ascending: true }),
+    supabase.from("services").select("*"),
+    supabase.from("availability_rules").select("*"),
+    supabase.from("availability_exceptions").select("*"),
+    supabase.from("complementary_services").select("*"),
+  ]);
   for (const result of [
     profiles,
     adminActions,
     services,
     availabilityRules,
     availabilityExceptions,
+    complementaryServices,
   ]) {
     if (result.error) throw new RouteError(result.error.message, 502);
   }
@@ -165,6 +176,7 @@ export async function getAdminState() {
     services: services.data ?? [],
     availabilityRules: availabilityRules.data ?? [],
     availabilityExceptions: availabilityExceptions.data ?? [],
+    complementaryServices: (complementaryServices.data ?? []) as ComplementaryService[],
   };
 }
 
@@ -295,4 +307,47 @@ export async function addAvailabilityException(body: Record<string, unknown>) {
   });
   await recordAdminAction("add_availability_exception", profileId);
   return row;
+}
+
+function suggestionCategory(value: unknown, label: string): string {
+  const text = requiredText(value, label).toLowerCase();
+  if (!/^[a-z0-9][a-z0-9 -]{0,39}$/.test(text)) {
+    throw new RouteError(`${label} must be a simple category name`);
+  }
+  return text;
+}
+
+/** Admin-editable complementarity map; never a paid or per-client placement. */
+export async function addComplementaryService(body: Record<string, unknown>) {
+  const category = suggestionCategory(body.category, "Category");
+  const suggestedCategory = suggestionCategory(
+    body.suggestedCategory,
+    "Suggested category",
+  );
+  if (category === suggestedCategory) {
+    throw new RouteError("A category cannot complement itself");
+  }
+
+  const { error } = await getSupabaseAdminClient()
+    .from("complementary_services")
+    .upsert(
+      { category, suggested_category: suggestedCategory },
+      { onConflict: "category,suggested_category" },
+    );
+  if (error) throw new RouteError(error.message, 502);
+
+  await recordAdminAction("add_complementary", `${category}->${suggestedCategory}`);
+  return { category, suggested_category: suggestedCategory };
+}
+
+export async function removeComplementaryService(body: Record<string, unknown>) {
+  const id = requiredText(body.id, "Suggestion ID");
+  const { error } = await getSupabaseAdminClient()
+    .from("complementary_services")
+    .delete()
+    .eq("id", id);
+  if (error) throw new RouteError(error.message, 502);
+
+  await recordAdminAction("remove_complementary", id);
+  return { id };
 }

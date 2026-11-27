@@ -26,6 +26,11 @@ const PUBLIC_TABLES = new Set([
   "services",
   "availability_rules",
   "availability_exceptions",
+  // The migration grants anon read on both of these (0001_init.sql), so the
+  // stub must too: the public profile page renders reviews and the
+  // complementarity map through the anon server client.
+  "reviews",
+  "complementary_services",
 ]);
 const ALLOWED_TABLES = new Set([
   ...PUBLIC_TABLES,
@@ -50,20 +55,89 @@ function isoIn(days) {
 
 // A seeded active provider proves the public catalog path works before the
 // test registers anything. Task 1's seed.sql is the production equivalent.
-table("profiles").push({
-  id: "a0000000-0000-4000-8000-000000000001",
-  slug: "restore-by-maya",
-  owner_name: "Maya",
-  business_name: "Restore by Maya",
-  phone_e164: "+40770441923",
-  category: "massage",
-  city: "Oradea",
-  description: null,
-  proof_url: null,
-  status: "active",
-  trial_ends_at: isoIn(30),
-  created_at: new Date().toISOString(),
-});
+// Mirrors supabase/seed.sql: two active providers, one service and one
+// availability rule each, plus the default complementarity map.
+const SEEDED_AT = new Date().toISOString();
+table("profiles").push(
+  {
+    id: "a0000000-0000-4000-8000-000000000001",
+    slug: "restore-by-maya",
+    owner_name: "Maya",
+    business_name: "Restore by Maya",
+    phone_e164: "+40770441923",
+    category: "massage",
+    city: "Oradea",
+    description: null,
+    proof_url: null,
+    status: "active",
+    trial_ends_at: isoIn(30),
+    created_at: SEEDED_AT,
+  },
+  {
+    id: "a0000000-0000-4000-8000-000000000002",
+    slug: "nails-by-andreea",
+    owner_name: "Andreea",
+    business_name: "Nails by Andreea",
+    phone_e164: "+40740111222",
+    category: "nails",
+    city: "Oradea",
+    description: null,
+    proof_url: null,
+    status: "active",
+    trial_ends_at: isoIn(30),
+    created_at: SEEDED_AT,
+  },
+);
+
+table("services").push(
+  {
+    id: "b0000000-0000-4000-8000-000000000001",
+    profile_id: "a0000000-0000-4000-8000-000000000001",
+    name: "Masaj de relaxare",
+    description: "Masaj complet de relaxare, 60 de minute.",
+    duration_min: 60,
+    price_display: "180 lei",
+    active: true,
+  },
+  {
+    id: "b0000000-0000-4000-8000-000000000002",
+    profile_id: "a0000000-0000-4000-8000-000000000002",
+    name: "Manichiură cu gel",
+    description: "Manichiură cu gel, inclusiv pregătirea unghiei.",
+    duration_min: 90,
+    price_display: "140 lei",
+    active: true,
+  },
+);
+
+table("availability_rules").push(
+  {
+    id: "c0000000-0000-4000-8000-000000000001",
+    profile_id: "a0000000-0000-4000-8000-000000000001",
+    weekday: 1,
+    start_time: "10:00",
+    end_time: "18:00",
+    slot_minutes: 60,
+  },
+  {
+    id: "c0000000-0000-4000-8000-000000000002",
+    profile_id: "a0000000-0000-4000-8000-000000000002",
+    weekday: 2,
+    start_time: "10:00",
+    end_time: "18:00",
+    slot_minutes: 90,
+  },
+);
+
+table("complementary_services").push(
+  { category: "massage", suggested_category: "facial" },
+  { category: "massage", suggested_category: "reflexology" },
+  { category: "massage", suggested_category: "physiotherapy" },
+  { category: "massage", suggested_category: "nails" },
+  { category: "nails", suggested_category: "massage" },
+  { category: "nails", suggested_category: "facial" },
+  { category: "nails", suggested_category: "brows" },
+);
 
 function send(res, status, body) {
   const payload = JSON.stringify(body);
@@ -130,6 +204,7 @@ async function readBody(req) {
 
 function publicVisible(name, row) {
   if (name === "profiles") return row.status === "active";
+  if (name === "reviews" || name === "complementary_services") return true;
   if (!PUBLIC_TABLES.has(name)) return false;
   const owner = table("profiles").find((p) => p.id === row.profile_id);
   return owner?.status === "active" && row.active !== false;
