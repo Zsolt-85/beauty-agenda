@@ -97,6 +97,9 @@ export function creditEligibility(
     const createdMs = credit.createdAt.getTime();
     if (Number.isNaN(createdMs)) return false;
 
+    // Inclusive upper bound: the authoritative RPC (0003) stamps each credit
+    // with p_completed_at and checks created_at <= p_completed_at, so two
+    // cross-bookings in one cron sweep see each other's credit.
     return createdMs >= pairCutoff.getTime() && createdMs <= completedMs;
   });
   if (alreadyCredited) {

@@ -96,11 +96,17 @@ begin
     ) into v_already_credited;
 
     if not v_already_credited then
+      -- Stamp the ledger row with p_completed_at, NOT now(): autoCompleteExpired
+      -- passes one `now` to every booking in a sweep, and the cap check above
+      -- only sees rows with created_at <= p_completed_at. A default now() would
+      -- land just after that instant, so a second cross-booking in the same
+      -- sweep could not see the first credit and would post a second $5 one.
       insert into public.referral_credits
-        (client_id, origin_profile_id, booked_profile_id, booking_id, amount_usd, voided)
+        (client_id, origin_profile_id, booked_profile_id, booking_id, amount_usd,
+         voided, created_at)
       values
         (v_booking.client_id, v_client.origin_profile_id, v_booking.profile_id,
-         v_booking.id, 5.00, false);
+         v_booking.id, 5.00, false, p_completed_at);
       v_credit_posted := true;
     end if;
   end if;

@@ -460,6 +460,9 @@ function handleCompleteRpc(res, p) {
         booked_profile_id: booking.profile_id,
         booking_id: booking.id,
         amount_usd: 5,
+        // Mirrors migration 0003: the ledger row is stamped with p_completed_at,
+        // not the insert's wall-clock now(). A cron sweep passes the same
+        // instant to every booking, so the next cap check sees this row.
         created_at: completedAt,
         voided: false,
       };

@@ -20,15 +20,20 @@ Public catalog: `/`. Admin console: `/admin` (requires `ADMIN_SECRET`).
 - Server-only API routes for registration/admin actions, booking creation and
   changes, reviews, and the completion cron. All privileged writes use the
   service-role key; none of the secrets reach the browser.
-- Four SQL migrations and a two-provider seed:
-  - `0001_init.sql` — ten tables, RLS, integrity triggers and indexes.
+- Five SQL migrations and a two-provider seed:
+  - `0001_init.sql` — ten tables, RLS, integrity triggers and indexes. Clients
+    have no anon INSERT policy; every write goes through the service-role RPC.
   - `0002_create_booking.sql` — atomic client upsert + booking insert/reschedule.
-  - `0003_complete_booking.sql` — atomic claim + credit posting with advisory lock.
+  - `0003_complete_booking.sql` — atomic claim + credit posting with advisory
+    lock; the credit row is stamped with the completion instant so a whole cron
+    sweep cannot post two credits for one (client, origin) pair.
   - `0004_brochure_content.sql` — optional `profiles.brochure` JSONB column for
     Maya's ported brochure copy and labelled legacy client messages.
+  - `0005_lock_client_writes.sql` — drops the legacy anon `clients_register`
+    INSERT policy on databases where 0001 was already applied.
 - UI chrome in RO/HU/EN. Provider-authored text and legacy messages are never
   translated or rewritten.
-- 86 unit/schema tests and 24 Playwright e2e tests, including the full launch
+- 93 unit/schema tests and 28 Playwright e2e tests, including the full launch
   happy path in `test/e2e/happy-path.spec.ts`.
 
 ### Content provenance
@@ -55,16 +60,16 @@ cd platform
 npm ci
 cp .env.example .env.local          # fill in locally; never commit it
 supabase start
-supabase db reset                   # applies 0001–0004 + seed.sql
+supabase db reset                   # applies 0001–0005 + seed.sql
 npm run dev
 ```
 
 Checks (all green locally before handoff):
 
 ```bash
-npx vitest run          # 86 unit/schema tests
+npx vitest run          # 93 unit/schema tests
 npx tsc --noEmit        # see typegen note below on a clean checkout
-npx playwright test     # 24 e2e tests; uses a local in-memory Supabase stub
+npx playwright test     # 28 e2e tests; uses a local in-memory Supabase stub
 npm run build
 ```
 
@@ -84,15 +89,23 @@ report missing Next route types. Generate them first with `npx next typegen`
 
 1. **Supabase project in an EU region.** Create the project, then apply the
    migrations **in order**: `0001_init.sql`, `0002_create_booking.sql`,
-   `0003_complete_booking.sql`, `0004_brochure_content.sql` (`supabase db push`
+   `0003_complete_booking.sql`, `0004_brochure_content.sql`,
+   `0005_lock_client_writes.sql` (`supabase db push`
    after linking, or paste/run them with `psql "$DATABASE_URL"`). Load
    `supabase/seed.sql` for the two founding providers and the complementarity
-   map, replacing placeholder phone numbers with the real ones.
+   map, replacing placeholder phone numbers with the real ones. The seed upserts
+   the known seed IDs, so re-running it on a reused database restores
+   brochure/services/rules instead of skipping them.
 2. **Real database verification.** Run `supabase db reset` locally against real
    Postgres and re-run the booking race and credit-cap e2e cases there. Confirm
-   RLS denies anonymous reads of `clients`, `bookings` and non-active profiles,
-   and that two concurrent completions post at most one active credit. The
-   in-memory harness cannot prove those guarantees.
+   RLS denies anonymous reads **and inserts** of `clients` (the anon
+   `clients_register` INSERT policy is gone), plus reads of `bookings` and
+   non-active profiles, and that two completions inside one cron sweep post at
+   most one active credit. **Launch-content check:** after loading the seed, run
+   `select id from public.profiles where id = 'a0000000-0000-4000-8000-000000000001' and brochure is not null;`
+   — it must return Maya's row; otherwise re-run the seed (see the check at the
+   end of `supabase/seed.sql`). The in-memory harness cannot prove RLS or
+   advisory-lock behaviour.
 3. **Secrets.** Set every entry from `.env.example` in the hosting provider's
    environment (server-side only):
    `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
@@ -192,5 +205,5 @@ perform this against production without the partner's authorization.
   keep them long, random and server-only. RLS remains strict: do not widen
   public policies to make a route work.
 - No provider can see another provider's client list: there is no lead entity,
-  no provider-scoped client API, and anon keys cannot read `clients` or
-  `bookings`.
+  no provider-scoped client API, and anon keys cannot read or insert `clients`
+  or read `bookings`. All client writes go through the service-role RPC.

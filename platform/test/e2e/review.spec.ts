@@ -306,3 +306,12 @@ test("a phone-only client gets a WhatsApp signed link and can review with it", a
     ),
   ).toBe(true);
 });
+
+test("a malformed percent escape in a review link never becomes a 500", async ({
+  page,
+}) => {
+  // Next may reject the bad escape itself (400) or hand it to the page, which
+  // now uses the already-decoded param directly. Neither path may 500.
+  const response = await page.goto("/review/%ZZ?locale=en");
+  expect(response?.status(), "a bad token must not 500").toBeLessThan(500);
+});

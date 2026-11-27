@@ -516,10 +516,12 @@ create policy clients_read on public.clients
     )
   );
 
--- Anonymous booking creates the client row.
-create policy clients_register on public.clients
-  for insert
-  with check (true);
+-- No INSERT policy for anon: clients are created only by the service-role
+-- create_booking function (0002). An anon-key insert could otherwise pre-own a
+-- victim's phone with a chosen origin_profile_id/attributed_at and redirect
+-- credits. With RLS enabled, the absence of a policy is a default-deny.
+-- Databases that already applied an earlier version of this migration must run
+-- 0005_lock_client_writes.sql to drop the old `clients_register` policy.
 
 create policy clients_self_update on public.clients
   for update

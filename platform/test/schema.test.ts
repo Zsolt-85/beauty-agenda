@@ -72,6 +72,14 @@ describe("0001_init.sql", () => {
     }
   });
 
+  it("does not let anon insert a client row (attribution must come from the service-role RPC)", () => {
+    expect(sql).not.toMatch(/create policy clients_register on public\.clients\b/);
+    expect(sql).not.toMatch(/with check \(true\)/);
+    // Clients still have read/update policies; only the insert grant is gone.
+    expect(sql).toMatch(/create policy clients_read on public\.clients\b/);
+    expect(sql).toMatch(/create policy clients_self_update on public\.clients\b/);
+  });
+
   it("pins booking identity and ties each service to its provider", () => {
     expect(sql).toMatch(/create or replace function public\.is_privileged\(\)/);
     expect(sql).toMatch(
@@ -101,6 +109,17 @@ describe("0003_complete_booking.sql", () => {
     expect(sql).toMatch(/status = 'completed'/);
     expect(sql).toMatch(/insert into public\.referral_credits/);
     expect(sql).toMatch(/revoke all on function public\.complete_booking/);
+  });
+
+  it("stamps the credit with p_completed_at so one cron sweep cannot post two", () => {
+    const insert = sql.match(
+      /insert into public\.referral_credits \(([^)]*)\) values \(([^)]*)\)/,
+    );
+    expect(insert, "the credit insert must be present").toBeTruthy();
+    expect(insert![1]).toContain("created_at");
+    expect(insert![2]).toContain("p_completed_at");
+    // A wall-clock now() here would be after the cap predicate's upper bound.
+    expect(insert![2]).not.toMatch(/\bnow\(\)/);
   });
 
   it("serialises the cap check per (client, origin) with a transaction-scoped lock", () => {
@@ -142,5 +161,51 @@ describe("0004_brochure_content.sql", () => {
     expect(sql).toContain("provider-authored brochure copy");
     expect(sql).toContain("pre-platform client messages");
     expect(sql).toContain("never reviews, payments or card data");
+  });
+});
+
+describe("0005_lock_client_writes.sql", () => {
+  const PATH = fileURLToPath(
+    new URL("../supabase/migrations/0005_lock_client_writes.sql", import.meta.url),
+  );
+  const sql = readFileSync(PATH, "utf8")
+    .replace(/--[^\n]*/g, " ")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+
+  it("drops the legacy anon clients insert policy on already-migrated databases", () => {
+    expect(sql).toMatch(/drop policy if exists clients_register on public\.clients/);
+  });
+});
+
+describe("supabase/seed.sql", () => {
+  const PATH = fileURLToPath(new URL("../supabase/seed.sql", import.meta.url));
+  const raw = readFileSync(PATH, "utf8");
+  const sql = raw
+    .replace(/--[^\n]*/g, " ")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+
+  it("upserts the known seed IDs so launch copy survives a reused database", () => {
+    expect(sql).toMatch(
+      /on conflict \(id\) do update set brochure = excluded\.brochure/,
+    );
+    expect(sql.match(/on conflict \(id\) do update/g)?.length).toBe(3);
+    expect(sql).not.toMatch(/on conflict \(id\) do nothing/);
+    for (const column of [
+      "name",
+      "description",
+      "duration_min",
+      "price_display",
+      "active",
+    ]) {
+      expect(sql, `services must refresh ${column}`).toContain(
+        `${column} = excluded.${column}`,
+      );
+    }
+  });
+
+  it("documents the brochure IS NOT NULL deployment check", () => {
+    expect(raw).toContain("brochure is not null");
   });
 });

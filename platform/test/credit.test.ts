@@ -172,6 +172,17 @@ describe("creditEligibility", () => {
     expect(result.eligible).toBe(true);
   });
 
+  it("counts a prior credit stamped at the same completion instant (one cron sweep)", () => {
+    // Migration 0003 stamps each credited row with p_completed_at, and the cap
+    // predicate uses created_at <= p_completed_at. The TS window must use the
+    // same inclusive upper bound or it would disagree with the authority.
+    const result = creditEligibility(
+      input({ priorCredits: [priorCredit({ createdAt: COMPLETED_AT })] }),
+    );
+
+    expect(result.eligible).toBe(false);
+  });
+
   it("ignores a ledger entry dated after this completion", () => {
     const result = creditEligibility(
       input({

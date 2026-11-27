@@ -54,9 +54,15 @@ export async function PATCH(request: Request, { params }: Context) {
 
     throw new RouteError("Unknown booking action", 400);
   } catch (error) {
-    const status = error instanceof RouteError ? error.status : 500;
-    const message =
-      error instanceof Error ? error.message : "The booking could not be changed";
-    return NextResponse.json({ error: message }, { status });
+    // RouteError messages are intentional user-facing validation results.
+    // Unexpected (e.g. Supabase) errors are logged server-side only.
+    if (error instanceof RouteError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    console.error("[/api/bookings/:id] unexpected error", error);
+    return NextResponse.json(
+      { error: "The booking could not be changed" },
+      { status: 500 },
+    );
   }
 }

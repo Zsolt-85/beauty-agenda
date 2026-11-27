@@ -97,6 +97,9 @@ function completeRpc(store: Store, args: Record<string, unknown>): RpcResult[] {
         Date.parse(row.created_at) <= completedMs,
     );
     if (eligible && !alreadyCredited) {
+      // Mirrors migration 0003's fix: stamp with p_completed_at, not the
+      // insert's wall clock, so the cap check above sees credits from earlier
+      // bookings in the same cron sweep.
       credit = {
         id: `credit-${store.credits.length + 1}`,
         client_id: clientRow.id,
@@ -372,6 +375,32 @@ describe("autoCompleteExpired", () => {
     );
     expect(store.bookings.find((row) => row.id === "boundary")?.status).toBe("confirmed");
     expect(store.bookings.find((row) => row.id === "recent")?.status).toBe("confirmed");
+  });
+
+  it("posts one active credit for two cross-bookings of one pair in a single sweep", async () => {
+    const { autoCompleteExpired } = await importCompletion();
+    // Same client, same origin, two distinct cross-provider bookings. Both are
+    // expired, so the sweep passes the identical `now` to each completion.
+    store.clients.push(client());
+    store.bookings.push(
+      booking({
+        id: "cross-1",
+        start_at: new Date(NOW.getTime() - 26 * HOUR).toISOString(),
+      }),
+      booking({
+        id: "cross-2",
+        start_at: new Date(NOW.getTime() - 25 * HOUR).toISOString(),
+      }),
+    );
+
+    const completed = await autoCompleteExpired(NOW);
+
+    expect(completed).toBe(2);
+    expect(store.bookings.every((row) => row.status === "completed")).toBe(true);
+    const active = store.credits.filter((row) => !row.voided);
+    expect(active, "the 12-month cap must allow only one active credit").toHaveLength(1);
+    expect(active[0].booking_id).toBe("cross-1");
+    expect(active[0].created_at, "stamped with p_completed_at").toBe(NOW.toISOString());
   });
 });
 

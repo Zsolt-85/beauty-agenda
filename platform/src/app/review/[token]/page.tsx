@@ -21,8 +21,9 @@ export default async function ReviewPage({
   params: Params;
   searchParams: SearchParams;
 }) {
+  // Next.js already decodes route params. Decoding again throws on a malformed
+  // `%` escape before the guard below can render a friendly invalid-link page.
   const { token: rawToken } = await params;
-  const token = decodeURIComponent(rawToken);
   const search = await searchParams;
   const locale = isLocale(search.locale) ? search.locale : DEFAULT_LOCALE;
   const bookingId = typeof search.booking === "string" ? search.booking : undefined;
@@ -31,7 +32,7 @@ export default async function ReviewPage({
   let names;
   try {
     [context, names] = await Promise.all([
-      loadReviewContext(token, bookingId),
+      loadReviewContext(rawToken, bookingId),
       loadPublicNames(),
     ]);
   } catch (error) {
@@ -56,7 +57,7 @@ export default async function ReviewPage({
       <h1>{t(locale, "review.title")}</h1>
       {provider && <p>{provider}</p>}
       {context.eligibility.eligible ? (
-        <ReviewForm token={token} bookingId={context.booking.id} locale={locale} />
+        <ReviewForm token={rawToken} bookingId={context.booking.id} locale={locale} />
       ) : (
         <p data-testid="review-not-eligible">
           {t(locale, "review.notEligible")} {context.eligibility.reason}

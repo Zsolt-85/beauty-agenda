@@ -20,9 +20,14 @@ export async function POST(request: Request) {
     const result = await submitReview(body as Record<string, unknown>);
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
-    const status = error instanceof RouteError ? error.status : 500;
-    const message =
-      error instanceof Error ? error.message : "The review could not be published";
-    return NextResponse.json({ error: message }, { status });
+    // Keep intentional validation messages; never expose internal error text.
+    if (error instanceof RouteError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    console.error("[/api/reviews] unexpected error", error);
+    return NextResponse.json(
+      { error: "The review could not be published" },
+      { status: 500 },
+    );
   }
 }

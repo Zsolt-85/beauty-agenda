@@ -346,6 +346,21 @@ async function ownedBooking(bookingId: string, clientId: string): Promise<Bookin
 }
 
 /**
+ * Voiding credits is post-commit cleanup: the status change (or the RPC's
+ * swap) has already succeeded, so a failure here must not turn a successful
+ * operation into a 500. The update is idempotent and filters on voided=false,
+ * so a later request or retry can safely finish the job. Details are logged
+ * on the server only.
+ */
+async function voidCreditsAfterCommit(bookingId: string): Promise<void> {
+  try {
+    await voidCreditsForBooking(bookingId);
+  } catch (error) {
+    console.error(`[bookings] credit void failed for ${bookingId} after commit`, error);
+  }
+}
+
+/**
  * PATCH cancel: the row stays in place for audit and frees its slot. Any
  * referral credit attached to it is voided (never deleted) so the admin
  * metrics stop counting a discount for a booking that never happened.
@@ -370,14 +385,8 @@ export async function cancelBooking(bookingId: string, token: unknown): Promise<
     cancelled = data as Booking;
   }
 
-  try {
-    await voidCreditsForBooking(bookingId);
-  } catch (error) {
-    throw new RouteError(
-      error instanceof Error ? error.message : "The booking's credits could not be voided",
-      502,
-    );
-  }
+  // The cancellation is already committed; a void failure is retry-safe.
+  await voidCreditsAfterCommit(bookingId);
   return cancelled;
 }
 
@@ -423,8 +432,9 @@ export async function rescheduleBooking(
   if (error) throw rpcError(error);
   const ids = rowIds(data);
 
-  // The RPC cancels the old row atomically; its credit must not survive.
-  await voidCreditsForBooking(booking.id);
+  // The RPC already committed the swap; its credit must not survive, but a
+  // void failure must not report a 500 for a reschedule that actually succeeded.
+  await voidCreditsAfterCommit(booking.id);
 
   return resultFor(
     ids.client_id,

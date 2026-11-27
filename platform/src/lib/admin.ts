@@ -97,7 +97,18 @@ function weekday(value: unknown): number {
 
 function isoDate(value: unknown): string {
   const text = requiredText(value, "Date");
-  if (!ISO_DATE.test(text) || Number.isNaN(Date.parse(text))) {
+  if (!ISO_DATE.test(text)) {
+    throw new RouteError("Date must be YYYY-MM-DD");
+  }
+  const [year, month, day] = text.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  // Date.parse/Date.UTC roll impossible dates (e.g. 2026-02-31) into the next
+  // month. Compare the components back so only real calendar days are kept.
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
     throw new RouteError("Date must be YYYY-MM-DD");
   }
   return text;
@@ -305,7 +316,12 @@ export async function registerProvider(
     .select("id,status")
     .single();
 
-  if (error) throw new RouteError(error.message, 502);
+  if (error) {
+    // Public registration path: never echo Supabase's raw message to the
+    // browser. Log the detail server-side and return a generic validation error.
+    console.error("[registerProvider] insert failed", error);
+    throw new RouteError("Registration could not be completed", 502);
+  }
   return { profileId: data.id as string, status: "pending" };
 }
 

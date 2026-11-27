@@ -19,9 +19,16 @@ export async function POST(request: Request) {
     );
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
-    const status = error instanceof RouteError ? error.status : 500;
-    const message =
-      error instanceof Error ? error.message : "The booking could not be completed";
-    return NextResponse.json({ error: message }, { status });
+    // Intentional, user-facing validation errors keep their message. Anything
+    // else is an internal failure: log the details on the server and return a
+    // generic message so Supabase/PostgREST text never reaches the browser.
+    if (error instanceof RouteError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    console.error("[/api/bookings] unexpected error", error);
+    return NextResponse.json(
+      { error: "The booking could not be completed" },
+      { status: 500 },
+    );
   }
 }

@@ -4,11 +4,15 @@ import { signClientToken } from "../../src/lib/signed-links";
 const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "e2e-admin-secret";
 const SERVICE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY ?? "e2e-service-role-key";
+const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "e2e-anon-key";
 const CRON_SECRET = process.env.CRON_SECRET ?? "e2e-cron-secret";
 const REST_BASE = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
 const adminHeaders = { "x-admin-secret": ADMIN_SECRET };
 const serviceHeaders = { apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}` };
+const anonHeaders = { apikey: ANON_KEY, authorization: `Bearer ${ANON_KEY}` };
 const REVIEW_EXPIRES = new Date("2030-01-01T00:00:00.000Z");
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 interface AdminPayload {
   profiles: Array<{
@@ -488,4 +492,112 @@ test("the completion cron rejects a wrong secret and completes expired confirmed
   const completed = rows.find((row) => row.id === bookingId);
   expect(completed!.status).toBe("completed");
   expect(completed!.completed_at).toBeTruthy();
+});
+
+test("the anon key cannot insert a client row with forged attribution", async ({
+  request,
+}) => {
+  const phone = "+40722100997";
+  const response = await request.post(`${REST_BASE}/rest/v1/clients`, {
+    headers: anonHeaders,
+    data: {
+      phone_e164: phone,
+      email: "attacker@example.com",
+      locale: "en",
+      origin_profile_id: "a0000000-0000-4000-8000-000000000001",
+      attributed_at: new Date().toISOString(),
+    },
+  });
+  expect(response.status(), "RLS must deny anon client inserts").toBe(401);
+  const rows = await restRows<Row>(request, "clients");
+  expect(rows.some((row) => row.phone_e164 === phone)).toBe(false);
+});
+
+test("one cron sweep for two cross-bookings of one pair posts a single active credit", async ({
+  request,
+}) => {
+  const state = await adminState(request);
+  const maya = profilesNamed(state, "Restore by Maya");
+  const andreea = profilesNamed(state, "Nails by Andreea");
+  const before = state.metrics!;
+
+  // Pre-attribute a client to Maya through the service role (the anon path is
+  // denied by the test above), then stage two expired cross-bookings with her
+  // as the origin. One sweep passes the same completed-at to both.
+  const clientId = await restInsert(request, "clients", {
+    phone_e164: "+40722100777",
+    email: null,
+    locale: "en",
+    origin_profile_id: maya.id,
+    attributed_at: new Date(Date.now() - DAY_MS).toISOString(),
+  });
+  const bookingIds: string[] = [];
+  for (const hoursAgo of [26, 25]) {
+    const start = new Date(Date.now() - hoursAgo * HOUR_MS);
+    const end = new Date(start.getTime() + HOUR_MS);
+    bookingIds.push(
+      await restInsert(request, "bookings", {
+        client_id: clientId,
+        profile_id: andreea.id,
+        service_id: serviceFor(state, andreea.id).id,
+        start_at: start.toISOString(),
+        end_at: end.toISOString(),
+        status: "confirmed",
+        completed_at: null,
+      }),
+    );
+  }
+
+  const ok = await request.get("/api/cron/complete", {
+    headers: { "x-cron-secret": CRON_SECRET },
+  });
+  expect(ok.status(), await ok.text()).toBe(200);
+  const payload = (await ok.json()) as { completed: number };
+  expect(
+    payload.completed,
+    "both expired cross-bookings must be claimed in one sweep",
+  ).toBeGreaterThanOrEqual(2);
+
+  const bookingRows = await restRows<BookingRow>(request, "bookings");
+  for (const id of bookingIds) {
+    expect(bookingRows.find((row) => row.id === id)?.status).toBe("completed");
+  }
+
+  const ledger = (await restRows<CreditRow>(request, "referral_credits")).filter(
+    (row) => row.client_id === clientId && bookingIds.includes(row.booking_id),
+  );
+  expect(ledger, "exactly one credit row for the (client, origin) pair").toHaveLength(1);
+  expect(ledger[0].voided).toBe(false);
+  expect(Number(ledger[0].amount_usd)).toBe(5);
+  expect(ledger[0].origin_profile_id).toBe(maya.id);
+  expect((await adminState(request)).metrics!.credits).toBe(before.credits + 1);
+});
+
+test("admin rejects an impossible calendar date instead of rolling it over", async ({
+  request,
+}) => {
+  const state = await adminState(request);
+  const maya = profilesNamed(state, "Restore by Maya");
+  const bad = await request.post("/api/admin", {
+    headers: adminHeaders,
+    data: {
+      action: "addAvailabilityException",
+      profileId: maya.id,
+      date: "2026-02-31",
+      reason: "Invalid calendar date",
+    },
+  });
+  expect(bad.status(), "2026-02-31 must not become March 3").toBe(400);
+  expect(((await bad.json()) as { error: string }).error).toContain("YYYY-MM-DD");
+
+  const good = await request.post("/api/admin", {
+    headers: adminHeaders,
+    data: {
+      action: "addAvailabilityException",
+      profileId: maya.id,
+      date: "2026-02-28",
+      reason: "Valid calendar date",
+    },
+  });
+  expect(good.status(), "a real date in the same month must still work").toBe(201);
 });
