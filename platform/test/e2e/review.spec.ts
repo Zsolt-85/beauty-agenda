@@ -1,0 +1,308 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { signClientToken } from "../../src/lib/signed-links";
+
+const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "e2e-admin-secret";
+const SERVICE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ?? "e2e-service-role-key";
+const REST_BASE = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
+const adminHeaders = { "x-admin-secret": ADMIN_SECRET };
+const serviceHeaders = { apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}` };
+const REVIEW_EXPIRES = new Date("2030-01-01T00:00:00.000Z");
+
+interface AdminPayload {
+  profiles: Array<{ id: string; slug: string; business_name: string; status: string }>;
+  services: Array<{ id: string; profile_id: string; name: string }>;
+}
+
+interface BookingRow {
+  id: string;
+  client_id: string;
+  profile_id: string;
+  start_at: string;
+  status: "confirmed" | "completed" | "cancelled";
+}
+
+interface ClientRow {
+  id: string;
+  email: string | null;
+  phone_e164: string;
+}
+
+interface ReviewRow {
+  id: string;
+  booking_id: string;
+  client_id: string;
+  profile_id: string;
+  rating: number;
+  text: string | null;
+}
+
+interface BookingResponse {
+  bookingId: string;
+  clientId: string;
+  signedLink: string;
+  whatsappText?: string;
+  whatsappUrl?: string;
+  delivery?: string;
+}
+
+async function adminState(request: APIRequestContext): Promise<AdminPayload> {
+  const response = await request.get("/api/admin", { headers: adminHeaders });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as AdminPayload;
+}
+
+/** Fixture reads/writes use the service key; browser requests never can. */
+async function restRows<T>(request: APIRequestContext, table: string): Promise<T[]> {
+  const response = await request.get(`${REST_BASE}/rest/v1/${table}`, {
+    headers: serviceHeaders,
+  });
+  expect(response.status(), `fixture read of ${table}`).toBe(200);
+  return (await response.json()) as T[];
+}
+
+async function completeBooking(request: APIRequestContext, bookingId: string) {
+  const response = await request.patch(
+    `${REST_BASE}/rest/v1/bookings?id=eq.${bookingId}`,
+    {
+      headers: serviceHeaders,
+      data: {
+        status: "completed",
+        completed_at: new Date().toISOString(),
+      },
+    },
+  );
+  expect(response.status(), "fixture completion of the booking").toBe(200);
+}
+
+function maya(state: AdminPayload) {
+  const profile = state.profiles.find((row) => row.business_name === "Restore by Maya");
+  expect(profile, "seeded Maya profile is missing").toBeDefined();
+  return profile!;
+}
+
+function mayaService(state: AdminPayload) {
+  const service = state.services.find((row) => row.profile_id === maya(state).id);
+  expect(service, "seeded Maya service is missing").toBeDefined();
+  return service!;
+}
+
+async function freeSlot(
+  request: APIRequestContext,
+  page: Page,
+  profileId: string,
+): Promise<string> {
+  await page.goto(`/book/${profileId}?locale=en`);
+  const slotSelect = page.getByLabel("Available time");
+  await expect(slotSelect).toBeVisible();
+  const values = await slotSelect.locator("option").evaluateAll((options) =>
+    options
+      .map((option) => (option as HTMLOptionElement).value)
+      .filter((value) => value !== ""),
+  );
+  expect(values.length, "the booking page must offer generated slots").toBeGreaterThan(0);
+  const bookings = await restRows<BookingRow>(request, "bookings");
+  const taken = new Set(
+    bookings.filter((row) => row.status !== "cancelled").map((row) => row.start_at),
+  );
+  const chosen = values.find((value) => !taken.has(value));
+  expect(chosen, "no free generated slot left").toBeDefined();
+  return chosen!;
+}
+
+function bookingBody(
+  profileId: string,
+  serviceId: string,
+  startAt: string,
+  phone: string,
+  email?: string,
+) {
+  return {
+    profileId,
+    serviceId,
+    startAt,
+    name: "Review Test Client",
+    phone,
+    ...(email === undefined ? {} : { email }),
+    locale: "en",
+  };
+}
+
+async function book(
+  request: APIRequestContext,
+  body: Record<string, unknown>,
+): Promise<BookingResponse> {
+  const response = await request.post("/api/bookings", { data: body });
+  const payload = (await response.json()) as BookingResponse & { error?: string };
+  expect(response.status(), JSON.stringify(payload)).toBe(201);
+  return payload;
+}
+
+function withLocale(signedLink: string, locale = "en"): string {
+  const url = new URL(signedLink);
+  url.searchParams.set("locale", locale);
+  return url.toString();
+}
+
+function tokenInPath(url: string): string {
+  const token = new URL(url).pathname.split("/").filter(Boolean).pop();
+  expect(token, "the review URL must carry a signed token").toBeTruthy();
+  return token!;
+}
+
+async function submitReview(page: Page, rating: string, text: string) {
+  await expect(page.getByTestId("review-form")).toBeVisible();
+  // The submit button is disabled until React hydrates; filling before then
+  // would be overwritten by the initial controlled-value render.
+  await expect(page.getByRole("button", { name: "Submit review" })).toBeEnabled();
+  await page.getByLabel("Rating").selectOption(rating);
+  await page.getByLabel("Message").fill(text);
+  const [apiResponse] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes("/api/reviews")),
+    page.getByRole("button", { name: "Submit review" }).click(),
+  ]);
+  expect(apiResponse.ok(), await apiResponse.text()).toBe(true);
+  await expect(page.getByTestId("review-success")).toBeVisible();
+}
+
+test("a client with a completed booking publishes a verified review on the provider profile", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+
+  const booking = await book(
+    request,
+    bookingBody(profile.id, service.id, startAt, "0771 010 101"),
+  );
+  await completeBooking(request, booking.bookingId);
+
+  await page.goto(withLocale(booking.signedLink));
+  await expect(page.getByRole("heading", { name: "My bookings" })).toBeVisible();
+  await expect(page.getByTestId("my-booking")).toBeVisible();
+  await page.getByTestId("review-link").click();
+  await expect(page).toHaveURL(/\/review\//);
+
+  const reviewToken = tokenInPath(page.url());
+  await submitReview(page, "5", "Great deep tissue work.");
+
+  const reviews = await restRows<ReviewRow>(request, "reviews");
+  const stored = reviews.find((row) => row.booking_id === booking.bookingId);
+  expect(stored, "the verified review must be stored").toBeDefined();
+  expect(stored!.client_id).toBe(booking.clientId);
+  expect(stored!.profile_id).toBe(profile.id);
+  expect(stored!.rating).toBe(5);
+  expect(stored!.text).toBe("Great deep tissue work.");
+
+  await page.goto(`/p/${profile.slug}?locale=en`);
+  const published = page
+    .getByTestId("platform-review")
+    .filter({ hasText: "Great deep tissue work." });
+  await expect(published).toBeVisible();
+  await expect(published).toContainText("5/5");
+
+  // One review per booking, and there is no provider-facing delete route.
+  const duplicate = await request.post("/api/reviews", {
+    data: {
+      token: reviewToken,
+      bookingId: booking.bookingId,
+      rating: 4,
+      text: "Second attempt",
+    },
+  });
+  expect(duplicate.status()).toBe(409);
+  const deletion = await request.delete("/api/reviews");
+  expect([404, 405]).toContain(deletion.status());
+});
+
+test("a client with only a confirmed booking cannot submit a review", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+
+  const booking = await book(
+    request,
+    bookingBody(profile.id, service.id, startAt, "0771 010 202"),
+  );
+  const rows = await restRows<BookingRow>(request, "bookings");
+  expect(rows.find((row) => row.id === booking.bookingId)!.status).toBe("confirmed");
+
+  const token = signClientToken(booking.clientId, "review", REVIEW_EXPIRES);
+  // A valid review token must not unlock the bookings page.
+  await page.goto(`/my?token=${encodeURIComponent(token)}&locale=en`);
+  await expect(page.locator("main").getByRole("alert")).toContainText(
+    /invalid or has expired/i,
+  );
+  await expect(page.getByTestId("my-booking")).toHaveCount(0);
+
+  await page.goto(
+    `/review/${token}?booking=${booking.bookingId}&locale=en`,
+  );
+  await expect(page.getByTestId("review-not-eligible")).toContainText(
+    /only review a completed booking/i,
+  );
+  await expect(page.getByTestId("review-form")).toHaveCount(0);
+
+  const denied = await request.post("/api/reviews", {
+    data: {
+      token,
+      bookingId: booking.bookingId,
+      rating: 5,
+      text: "Too early",
+    },
+  });
+  expect(denied.status()).toBe(409);
+  expect((await denied.json()).error).toMatch(/completed booking/i);
+
+  const reviews = await restRows<ReviewRow>(request, "reviews");
+  expect(reviews.some((row) => row.booking_id === booking.bookingId)).toBe(false);
+});
+
+test("a phone-only client gets a WhatsApp signed link and can review with it", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+
+  // No email in the payload: delivery must be WhatsApp and the signed link
+  // must be embedded in the message, as the only way in for this client.
+  const booking = await book(
+    request,
+    bookingBody(profile.id, service.id, startAt, "0771 010 303"),
+  );
+  expect(booking.delivery).toBe("whatsapp");
+  expect(booking.whatsappText).toContain(booking.signedLink);
+  expect(booking.whatsappUrl).toContain("wa.me/");
+
+  const clients = await restRows<ClientRow>(request, "clients");
+  const client = clients.find((row) => row.id === booking.clientId);
+  expect(client, "the phone-only client row must exist").toBeDefined();
+  expect(client!.email).toBeNull();
+  expect(client!.phone_e164).toBe("+40771010303");
+
+  await completeBooking(request, booking.bookingId);
+  await page.goto(withLocale(booking.signedLink));
+  await expect(page.getByTestId("my-booking")).toBeVisible();
+  await page.getByTestId("review-link").click();
+  await submitReview(page, "5", "Phone-only but verified.");
+
+  const reviews = await restRows<ReviewRow>(request, "reviews");
+  expect(
+    reviews.some(
+      (row) =>
+        row.booking_id === booking.bookingId &&
+        row.client_id === booking.clientId &&
+        row.text === "Phone-only but verified.",
+    ),
+  ).toBe(true);
+});

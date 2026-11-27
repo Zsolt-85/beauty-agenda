@@ -9,6 +9,7 @@ process.env.NEXT_PUBLIC_SUPABASE_URL ??= `http://127.0.0.1:54321`;
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= "e2e-anon-key";
 process.env.SUPABASE_SERVICE_ROLE_KEY ??= "e2e-service-role-key";
 process.env.ADMIN_SECRET ??= "e2e-admin-secret";
+process.env.LINK_SECRET ??= "e2e-link-secret";
 
 export default defineConfig({
   testDir: "./test",

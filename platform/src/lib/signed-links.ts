@@ -98,3 +98,16 @@ export function verifyClientToken(token: string): ClientTokenPayload | null {
     return null;
   }
 }
+
+/**
+ * Verify a link *and* its purpose in one step. Consumers use this so a valid
+ * signature for one flow can never authorize another (`/my` accepts only
+ * "bookings"; the review flow accepts only "review").
+ */
+export function verifyClientTokenForPurpose(
+  token: string,
+  expected: ClientTokenPurpose,
+): ClientTokenPayload | null {
+  const claims = verifyClientToken(token);
+  return claims && claims.purpose === expected ? claims : null;
+}

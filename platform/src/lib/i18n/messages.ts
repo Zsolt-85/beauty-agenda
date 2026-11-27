@@ -98,7 +98,9 @@ const ro: Catalogue = {
   "my.past": "Trecute",
   "my.cancel": "Anulează",
   "my.reschedule": "Reprogramează",
+  "my.review": "Recenzează",
   "my.noBookings": "Nu ai încă programări.",
+  "my.invalidLink": "Acest link este invalid sau a expirat.",
 };
 
 const hu: Catalogue = {
@@ -181,7 +183,9 @@ const hu: Catalogue = {
   "my.past": "Korábbi",
   "my.cancel": "Lemondás",
   "my.reschedule": "Átütemezés",
+  "my.review": "Vélemény írása",
   "my.noBookings": "Még nincs foglalásod.",
+  "my.invalidLink": "Ez a link érvénytelen vagy lejárt.",
 };
 
 const en: Catalogue = {
@@ -263,7 +267,9 @@ const en: Catalogue = {
   "my.past": "Past",
   "my.cancel": "Cancel",
   "my.reschedule": "Reschedule",
+  "my.review": "Review",
   "my.noBookings": "You have no bookings yet.",
+  "my.invalidLink": "This link is invalid or has expired.",
 };
 
 const catalogues: Record<Locale, Catalogue> = { ro, hu, en };
