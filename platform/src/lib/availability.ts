@@ -165,9 +165,13 @@ export function generateSlots(
         continue;
       }
 
-      // A slot starts while the rule is open; the final slot may run past
-      // `end_time` by up to one slot duration.
-      for (let minute = startMinute; minute < endMinute; minute += step) {
+      // A slot must fit entirely inside the rule window; a trailing candidate
+      // that would run past `end_time` is not offered.
+      for (
+        let minute = startMinute;
+        minute + step <= endMinute;
+        minute += step
+      ) {
         const start = wallToInstant(year, month, date, minute);
         if (start.getTime() < nowMs) continue;
 
@@ -185,12 +189,17 @@ export function generateSlots(
   return [...slots.values()].sort((a, b) => a.start.localeCompare(b.start));
 }
 
-/** A slot is free unless a live booking starts at the same instant. */
+/** A slot is free unless a live booking overlaps it in time. */
 export function isSlotBookable(slot: Slot, bookings: Booking[]): boolean {
-  const start = Date.parse(slot.start);
+  const slotStart = Date.parse(slot.start);
+  const slotEnd = Date.parse(slot.end);
 
-  return !bookings.some(
-    (booking) =>
-      booking.status !== "cancelled" && Date.parse(booking.start_at) === start,
-  );
+  return !bookings.some((booking) => {
+    if (booking.status === "cancelled") return false;
+
+    return (
+      slotStart < Date.parse(booking.end_at) &&
+      slotEnd > Date.parse(booking.start_at)
+    );
+  });
 }

@@ -64,18 +64,21 @@ const slot: Slot = {
 };
 
 describe("generateSlots", () => {
-  it("tiles a Monday rule into 50-minute slots", () => {
+  it("tiles a Monday rule into slots that fit its window", () => {
     const slots = generateSlots([mondayRule], [], MONDAY, 1, BEFORE_ALL);
 
     expect(slots).toEqual([
       { start: "2026-11-30T08:00:00.000Z", end: "2026-11-30T08:50:00.000Z" },
       { start: "2026-11-30T08:50:00.000Z", end: "2026-11-30T09:40:00.000Z" },
-      { start: "2026-11-30T09:40:00.000Z", end: "2026-11-30T10:30:00.000Z" },
     ]);
-    expect(slots.map((s) => wallTime(s.start))).toEqual([
-      "10:00",
-      "10:50",
-      "11:40",
+    expect(slots.map((s) => wallTime(s.start))).toEqual(["10:00", "10:50"]);
+  });
+
+  it("excludes a candidate whose end would overrun the rule window", () => {
+    const longSlots: AvailabilityRule = { ...mondayRule, slot_minutes: 70 };
+
+    expect(generateSlots([longSlots], [], MONDAY, 1, BEFORE_ALL)).toEqual([
+      { start: "2026-11-30T08:00:00.000Z", end: "2026-11-30T09:10:00.000Z" },
     ]);
   });
 
@@ -95,7 +98,9 @@ describe("generateSlots", () => {
     expect(slots.map((s) => wallTime(s.start))).toEqual(["10:00"]);
   });
 
-  it("removes a slot whose start falls inside the exception", () => {
+  it("removes slots overlapping an exception even when starts differ", () => {
+    // 10:00–11:00 overlaps both 10:00–10:50 and 10:50–11:40, so neither
+    // candidate survives; overlap is computed on intervals, not start times.
     const slots = generateSlots(
       [mondayRule],
       [exception({ start_time: "10:00", end_time: "11:00" })],
@@ -104,7 +109,7 @@ describe("generateSlots", () => {
       BEFORE_ALL,
     );
 
-    expect(slots.map((s) => wallTime(s.start))).toEqual(["11:40"]);
+    expect(slots).toEqual([]);
   });
 
   it("blocks the whole day when the exception has no window", () => {
@@ -128,7 +133,7 @@ describe("generateSlots", () => {
       BEFORE_ALL,
     );
 
-    expect(slots).toHaveLength(3);
+    expect(slots).toHaveLength(2);
   });
 
   it("drops slots that start before now and keeps one starting exactly now", () => {
@@ -137,7 +142,6 @@ describe("generateSlots", () => {
 
     expect(slots).toEqual([
       { start: "2026-11-30T08:50:00.000Z", end: "2026-11-30T09:40:00.000Z" },
-      { start: "2026-11-30T09:40:00.000Z", end: "2026-11-30T10:30:00.000Z" },
     ]);
   });
 
@@ -162,7 +166,6 @@ describe("generateSlots", () => {
     expect(slots.map((s) => wallTime(s.start))).toEqual([
       "10:00",
       "10:50",
-      "11:40",
       "09:00",
     ]);
   });
@@ -172,7 +175,7 @@ describe("generateSlots", () => {
 
     expect(
       generateSlots([mondayRule, duplicate], [], MONDAY, 1, BEFORE_ALL),
-    ).toHaveLength(3);
+    ).toHaveLength(2);
   });
 
   it("accepts database time strings that include seconds", () => {
@@ -209,27 +212,70 @@ describe("generateSlots", () => {
 });
 
 describe("isSlotBookable", () => {
-  it("is false when a confirmed booking starts at the same instant", () => {
+  it("is false when a confirmed booking overlaps the slot at the same start", () => {
     expect(isSlotBookable(slot, [booking])).toBe(false);
   });
 
-  it("is false when a completed booking starts at the same instant", () => {
+  it("is false when a completed booking overlaps the slot at the same start", () => {
     expect(
       isSlotBookable(slot, [{ ...booking, status: "completed" }]),
     ).toBe(false);
   });
 
-  it("is true when the only matching booking was cancelled", () => {
+  it("is false when a booking with a different start overlaps the slot", () => {
+    expect(
+      isSlotBookable(slot, [
+        {
+          ...booking,
+          start_at: "2026-11-30T08:30:00.000Z",
+          end_at: "2026-11-30T09:20:00.000Z",
+        },
+      ]),
+    ).toBe(false);
+  });
+
+  it("is true when the only overlapping booking was cancelled", () => {
     expect(
       isSlotBookable(slot, [{ ...booking, status: "cancelled" }]),
     ).toBe(true);
+    expect(
+      isSlotBookable(slot, [
+        {
+          ...booking,
+          status: "cancelled",
+          start_at: "2026-11-30T08:30:00.000Z",
+          end_at: "2026-11-30T09:20:00.000Z",
+        },
+      ]),
+    ).toBe(true);
   });
 
-  it("is true when no booking starts at the same instant", () => {
+  it("is true when no booking overlaps the slot", () => {
     expect(isSlotBookable(slot, [])).toBe(true);
     expect(
       isSlotBookable(slot, [
-        { ...booking, start_at: "2026-11-30T09:00:00.000Z" },
+        {
+          ...booking,
+          start_at: "2026-11-30T09:00:00.000Z",
+          end_at: "2026-11-30T09:50:00.000Z",
+        },
+      ]),
+    ).toBe(true);
+  });
+
+  it("is true for a booking that only touches the slot boundary", () => {
+    expect(
+      isSlotBookable(slot, [
+        { ...booking, end_at: "2026-11-30T08:00:00.000Z" },
+      ]),
+    ).toBe(true);
+    expect(
+      isSlotBookable(slot, [
+        {
+          ...booking,
+          start_at: "2026-11-30T08:50:00.000Z",
+          end_at: "2026-11-30T09:40:00.000Z",
+        },
       ]),
     ).toBe(true);
   });
