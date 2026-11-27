@@ -122,3 +122,25 @@ describe("0003_complete_booking.sql", () => {
     expect(sql).toContain("interval '12 months'");
   });
 });
+
+describe("0004_brochure_content.sql", () => {
+  const PATH = fileURLToPath(
+    new URL("../supabase/migrations/0004_brochure_content.sql", import.meta.url),
+  );
+  const sql = readFileSync(PATH, "utf8")
+    .replace(/--[^\n]*/g, " ")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+
+  it("adds a nullable JSONB column to profiles without a new policy or table", () => {
+    expect(sql).toMatch(/alter table public\.profiles add column if not exists brochure jsonb/);
+    expect(sql).not.toMatch(/create table/);
+    expect(sql).not.toMatch(/create policy/);
+  });
+
+  it("documents that the column is provider copy, never reviews or payment data", () => {
+    expect(sql).toContain("provider-authored brochure copy");
+    expect(sql).toContain("pre-platform client messages");
+    expect(sql).toContain("never reviews, payments or card data");
+  });
+});

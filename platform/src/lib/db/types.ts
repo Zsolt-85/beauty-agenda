@@ -27,6 +27,33 @@ export interface RegisterProviderInput {
   description?: string | null;
 }
 
+/**
+ * Provider-authored copy carried over from a pre-platform brochure site
+ * (migration 0004). `legacyTestimonials` are old client messages, explicitly
+ * NOT platform reviews: they carry no rating and are never counted as such.
+ */
+export interface BrochureContent {
+  hero?: {
+    kicker?: string;
+    heading?: string[];
+    sub?: string;
+    chips?: string[];
+  };
+  about?: {
+    title?: string;
+    text?: string;
+    details?: string[];
+    closing?: string;
+  };
+  legacyNote?: string;
+  legacyTestimonials?: Array<{
+    author?: string;
+    date?: string;
+    service?: string;
+    text?: string;
+  }>;
+}
+
 /** A provider business. Public only while `status = 'active'`. */
 export interface Profile {
   id: string;
@@ -37,6 +64,7 @@ export interface Profile {
   category: string;
   city: string;
   description: string | null;
+  brochure?: BrochureContent | null;
   proof_url: string | null;
   status: ProfileStatus;
   trial_ends_at: IsoTimestamp | null;

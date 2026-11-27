@@ -64,6 +64,47 @@ function isoIn(days) {
 // Mirrors supabase/seed.sql: two active providers, one service and one
 // availability rule each, plus the default complementarity map.
 const SEEDED_AT = new Date().toISOString();
+
+// Mirrors the `brochure` JSONB seeded for Maya in supabase/seed.sql (0004).
+const MAYA_BROCHURE = {
+  hero: {
+    kicker: "Masaj, reechilibrare și reîncărcare",
+    heading: ["Lasă grijile la ușă.", "Redescoperă liniștea."],
+    sub: "Masaje personalizate pentru relaxare, refacere și echilibru. Fiecare ședință este adaptată stării tale de moment.",
+    chips: [
+      "Pe bază de programare",
+      "Ședințe individuale",
+      "Tehnici adaptate momentului",
+    ],
+  },
+  about: {
+    title: "Despre Maya",
+    closing:
+      "Atingeri conștiente, fără grabă — fiecare ședință pornește de la starea ta de moment.",
+  },
+  legacyNote: "Mesaje reale de la cliente",
+  legacyTestimonials: [
+    {
+      author: "Clientă",
+      date: "20.10.2026",
+      service: "Masaj terapeutic",
+      text: "„Ma simt foarte bine, ma simt ca noua. Am venit cu dureri de spate care m-au lasat fara aer si nu puteam sa merg, iar cand am plecat dupa masajul terapeutic a fost exact ce aveam nevoie — ferm, profesionist, dar in acelasi timp foarte atent. Iti multumesc inca o data pt tot!”",
+    },
+    {
+      author: "Clientă",
+      date: "13.10.2026",
+      service: "Masaj facial japonez (Kobido)",
+      text: "„Bună, Maya! Perfect, am notat pentru marți la ora stabilită. Să știi că m-am simțit extraordinar data trecută! Chiar m-au complimentat cunoștințele că radiez după masajul tău. Abia aștept să revin! O zi frumoasă!”",
+    },
+    {
+      author: "Clientă",
+      date: "20.10.2026",
+      service: "Masaj terapeutic",
+      text: "„Itu multumesc inca o data — ai un dar rar. Maini minunate, simti exact unde e tensiunea si o alungi cu blandete.”",
+    },
+  ],
+};
+
 table("profiles").push(
   {
     id: "a0000000-0000-4000-8000-000000000001",
@@ -73,7 +114,9 @@ table("profiles").push(
     phone_e164: "+40770441923",
     category: "massage",
     city: "Oradea",
-    description: null,
+    description:
+      "Masaj terapeutic și de relaxare, cu accent pe lucrul cu țesuturile profunde.",
+    brochure: MAYA_BROCHURE,
     proof_url: null,
     status: "active",
     trial_ends_at: isoIn(30),
@@ -87,7 +130,7 @@ table("profiles").push(
     phone_e164: "+40740111222",
     category: "nails",
     city: "Oradea",
-    description: null,
+    description: "Manichiură și pedichiură cu gel, construcție și nail art.",
     proof_url: null,
     status: "active",
     trial_ends_at: isoIn(30),
@@ -100,7 +143,7 @@ table("services").push(
     id: "b0000000-0000-4000-8000-000000000001",
     profile_id: "a0000000-0000-4000-8000-000000000001",
     name: "Masaj de relaxare",
-    description: "Masaj complet de relaxare, 60 de minute.",
+    description: "Detensionare blândă, respirație, liniștire generală.",
     duration_min: 60,
     price_display: "180 lei",
     active: true,
@@ -112,6 +155,51 @@ table("services").push(
     description: "Manichiură cu gel, inclusiv pregătirea unghiei.",
     duration_min: 90,
     price_display: "140 lei",
+    active: true,
+  },
+  {
+    id: "b0000000-0000-4000-8000-000000000003",
+    profile_id: "a0000000-0000-4000-8000-000000000001",
+    name: "Masaj terapeutic",
+    description: "Lucru profund pe spate, cervical, lombar, picioare.",
+    duration_min: 60,
+    price_display: "140 lei",
+    active: true,
+  },
+  {
+    id: "b0000000-0000-4000-8000-000000000004",
+    profile_id: "a0000000-0000-4000-8000-000000000001",
+    name: "Reflexoterapie",
+    description: "Stimularea punctelor din talpă pentru echilibru.",
+    duration_min: 60,
+    price_display: "100 lei",
+    active: true,
+  },
+  {
+    id: "b0000000-0000-4000-8000-000000000005",
+    profile_id: "a0000000-0000-4000-8000-000000000001",
+    name: "Anticelulitic manual",
+    description: "Tehnici manuale ferme pentru tonus și fermitate.",
+    duration_min: 60,
+    price_display: "120 lei",
+    active: true,
+  },
+  {
+    id: "b0000000-0000-4000-8000-000000000006",
+    profile_id: "a0000000-0000-4000-8000-000000000001",
+    name: "Facial japonez",
+    description: "Lifting natural, drenaj, glow.",
+    duration_min: 60,
+    price_display: "100 lei",
+    active: true,
+  },
+  {
+    id: "b0000000-0000-4000-8000-000000000007",
+    profile_id: "a0000000-0000-4000-8000-000000000002",
+    name: "Nail art",
+    description: "Design și nail art, conform preferințelor clientei.",
+    duration_min: 90,
+    price_display: "Se confirmă la programare",
     active: true,
   },
 );

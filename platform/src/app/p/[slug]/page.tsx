@@ -6,35 +6,63 @@ import {
   groupByProfile,
   loadCatalog,
 } from "@/lib/catalog";
+import type { BrochureContent } from "@/lib/db/types";
 import { DEFAULT_LOCALE, interpolate, isLocale, t } from "@/lib/i18n/messages";
 
 export const dynamic = "force-dynamic";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-/**
- * Maya's three pre-existing client messages, ported verbatim from the old
- * brochure site. They are explicitly NOT platform reviews: no rating, no
- * verified-review count, and they stay in RO as written by the clients.
- * Task 9 replaces these placeholders with the final approved wording.
- */
-const LEGACY_TESTIMONIALS = [
-  {
-    author: "Clientă TBD-1",
-    service: "Masaj de relaxare",
-    text: "TBD — aici vine primul mesaj real de la o clientă (ex. cum s-a simțit după ședință).",
-  },
-  {
-    author: "Clientă TBD-2",
-    service: "Masaj terapeutic",
-    text: "TBD — aici vine al doilea mesaj real de la o clientă.",
-  },
-  {
-    author: "Clientă TBD-3",
-    service: "Masaj facial japonez",
-    text: "TBD — aici vine al treilea mesaj real de la o clientă.",
-  },
-];
+/** Only render strings from the JSONB column; ignore malformed or hostile shapes. */
+function strings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string" && item.length > 0)
+    : [];
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function parseBrochure(value: BrochureContent | null | undefined): BrochureContent | null {
+  if (!value || typeof value !== "object") return null;
+  const hero = value.hero;
+  const about = value.about;
+  const testimonials = value.legacyTestimonials;
+  return {
+    hero: hero
+      ? {
+          kicker: text(hero.kicker) ?? undefined,
+          heading: strings(hero.heading),
+          sub: text(hero.sub) ?? undefined,
+          chips: strings(hero.chips),
+        }
+      : undefined,
+    about: about
+      ? {
+          title: text(about.title) ?? undefined,
+          text: text(about.text) ?? undefined,
+          details: strings(about.details),
+          closing: text(about.closing) ?? undefined,
+        }
+      : undefined,
+    legacyNote: text(value.legacyNote) ?? undefined,
+    legacyTestimonials: Array.isArray(testimonials)
+      ? testimonials.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const row = item as Record<string, unknown>;
+          return [
+            {
+              author: text(row.author) ?? undefined,
+              date: text(row.date) ?? undefined,
+              service: text(row.service) ?? undefined,
+              text: text(row.text) ?? undefined,
+            },
+          ];
+        })
+      : [],
+  };
+}
 
 export default async function ProviderProfilePage({
   params,
@@ -66,6 +94,8 @@ export default async function ProviderProfilePage({
   const rules = groupByProfile(data.availabilityRules).get(profile.id) ?? [];
   const reviews = groupByProfile(data.reviews).get(profile.id) ?? [];
   const suggestions = complementaryProfiles(profile, data);
+  const brochure = parseBrochure(profile.brochure);
+  const legacy = brochure?.legacyTestimonials ?? [];
 
   return (
     <main>
@@ -77,6 +107,37 @@ export default async function ProviderProfilePage({
         {t(locale, "profile.city")}: {profile.city}
       </p>
       {profile.description && <p>{profile.description}</p>}
+
+      {brochure?.hero && (
+        <section aria-labelledby="brochure-hero-heading" data-testid="maya-hero">
+          {brochure.hero.kicker && <p>{brochure.hero.kicker}</p>}
+          <h2 id="brochure-hero-heading">{(brochure.hero.heading ?? []).join(" ")}</h2>
+          {brochure.hero.sub && <p>{brochure.hero.sub}</p>}
+          {(brochure.hero.chips ?? []).length > 0 && (
+            <ul>
+              {(brochure.hero.chips ?? []).map((chip) => (
+                <li key={chip}>{chip}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {brochure?.about && (
+        <section aria-labelledby="brochure-about-heading" data-testid="maya-about">
+          <h2 id="brochure-about-heading">{brochure.about.title}</h2>
+          {brochure.about.text && <p>{brochure.about.text}</p>}
+          {(brochure.about.details ?? []).length > 0 && (
+            <ul>
+              {(brochure.about.details ?? []).map((detail) => (
+                <li key={detail}>{detail}</li>
+              ))}
+            </ul>
+          )}
+          {brochure.about.closing && <p>{brochure.about.closing}</p>}
+        </section>
+      )}
+
       <p>
         <a href={`/book/${profile.id}?locale=${locale}`}>{t(locale, "profile.book")}</a>
       </p>
@@ -143,17 +204,22 @@ export default async function ProviderProfilePage({
         )}
       </section>
 
-      {profile.slug === "restore-by-maya" && (
+      {legacy.length > 0 && (
         <section aria-labelledby="legacy-heading" data-testid="legacy-testimonials">
           <h2 id="legacy-heading">{t(locale, "profile.legacy.title")}</h2>
           <p>{t(locale, "profile.legacy.note")}</p>
+          {brochure?.legacyNote && (
+            <p data-testid="legacy-note">{brochure.legacyNote}</p>
+          )}
           <ul>
-            {LEGACY_TESTIMONIALS.map((testimonial) => (
-              <li key={testimonial.author}>
+            {legacy.map((testimonial, index) => (
+              <li key={`${testimonial.author ?? "client"}-${index}`}>
                 <p>
-                  {testimonial.author} · {testimonial.service}
+                  {[testimonial.author, testimonial.service, testimonial.date]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
-                <blockquote>{testimonial.text}</blockquote>
+                {testimonial.text && <blockquote>{testimonial.text}</blockquote>}
               </li>
             ))}
           </ul>

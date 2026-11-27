@@ -1,133 +1,196 @@
-# Marketplace platform
+# Marketplace platform — launch & billing runbook
 
-Next.js 15 + Supabase implementation of the two-provider booking marketplace
-described in `../docs/superpowers/specs/2026-11-27-marketplace-platform-design.md`.
+Next.js 15 + Supabase (EU) implementation of the two-provider marketplace in
+`../docs/superpowers/specs/2026-11-27-marketplace-platform-design.md`.
 
-The existing static salon site at the repository root is untouched; this app
-lives entirely under `platform/`.
+**This repository is build output, not a live deployment.** The implementer
+prepared the configuration and verified everything locally. Creating the hosted
+project, provisioning secrets, deploying, publishing the redirect and collecting
+money are the partner's actions. No credentials or card data belong in this repo.
 
-## What exists in this task
+Provider pages: `/p/restore-by-maya` and `/p/nails-by-andreea`.
+Public catalog: `/`. Admin console: `/admin` (requires `ADMIN_SECRET`).
 
-- Next.js/TypeScript scaffold (`package.json`, `tsconfig.json`, `next.config.ts`)
-- Full v1 Postgres schema, integrity triggers and RLS
-  (`supabase/migrations/0001_init.sql`)
-- Local seed with two live providers and the default complementarity map
-  (`supabase/seed.sql`)
-- Database row types (`src/lib/db/types.ts`), business rules
-  (`src/lib/config.ts`) and Supabase browser/server clients
-- Schema assertion tests and business-rule tests
+---
 
-No UI, booking flow or admin console yet — those are later tasks.
+## 1. What exists
 
-## Prerequisites
+- Next.js App Router pages: catalog, provider profile, booking, client portal
+  (`/my`), verified reviews (`/review/[token]`), registration and admin console.
+- Server-only API routes for registration/admin actions, booking creation and
+  changes, reviews, and the completion cron. All privileged writes use the
+  service-role key; none of the secrets reach the browser.
+- Four SQL migrations and a two-provider seed:
+  - `0001_init.sql` — ten tables, RLS, integrity triggers and indexes.
+  - `0002_create_booking.sql` — atomic client upsert + booking insert/reschedule.
+  - `0003_complete_booking.sql` — atomic claim + credit posting with advisory lock.
+  - `0004_brochure_content.sql` — optional `profiles.brochure` JSONB column for
+    Maya's ported brochure copy and labelled legacy client messages.
+- UI chrome in RO/HU/EN. Provider-authored text and legacy messages are never
+  translated or rewritten.
+- 86 unit/schema tests and 24 Playwright e2e tests, including the full launch
+  happy path in `test/e2e/happy-path.spec.ts`.
 
-- Node.js 20+
-- Supabase CLI (with Docker) for the local database
-- `psql` for manual inspection
+### Content provenance
 
-## Setup
+Maya's hero, services and about copy and the three real client messages were
+ported from the main checkout at `C:\Projects\RestoreByMaya` (`index.html`,
+`content/data.json`, `content/testimonials.json`) into `supabase/seed.sql`.
+The messages appear on `/p/restore-by-maya` in a clearly labelled legacy block:
+they are **not** platform reviews, carry no star rating and are excluded from
+review totals. Internal marketing/finance files from that checkout were **not**
+copied. Unfinished "TBD" about-section copy was not published; the partner can
+supply the final biography later in `profiles.brochure`. Service durations were
+normalized to the slot grid (the platform books the generated slot, not a
+display-only duration). The first seeded massage service keeps the platform's
+existing 180 lei display price rather than the old brochure's 100 lei; the
+partner should confirm final prices before launch.
+
+---
+
+## 2. Local development and checks
 
 ```bash
 cd platform
-npm install
-cp .env.example .env.local   # fill in the values
-supabase start               # local Postgres/Auth/Storage
-supabase db reset            # applies 0001_init.sql and seed.sql
+npm ci
+cp .env.example .env.local          # fill in locally; never commit it
+supabase start
+supabase db reset                   # applies 0001–0004 + seed.sql
 npm run dev
 ```
 
-For a linked Supabase project (EU region):
+Checks (all green locally before handoff):
 
 ```bash
-supabase link --project-ref <ref>
-supabase db push
-psql "$DATABASE_URL" -c "\dt"
+npx vitest run          # 86 unit/schema tests
+npx tsc --noEmit        # see typegen note below on a clean checkout
+npx playwright test     # 24 e2e tests; uses a local in-memory Supabase stub
+npm run build
 ```
 
-## Scripts
+There is no Supabase CLI/Docker in the build environment, so the e2e harness
+(`test/e2e/harness.mjs`) substitutes a PostgREST-shaped in-memory stub on port
+54321. It exercises real Next routes, real HTTP and real browser flows, and
+mirrors `seed.sql`, **but it is not real Postgres and does not prove hosted RLS
+or advisory-lock behaviour**. Those checks are listed in §3.
 
-| Command             | Purpose                                  |
-| ------------------- | ---------------------------------------- |
-| `npm run dev`       | Next.js dev server                       |
-| `npm run build`     | Production build                         |
-| `npm test`          | Vitest unit/schema tests                 |
-| `npm run typecheck` | `tsc --noEmit`                           |
+On a clean clone, `.next/types` does not exist yet, so bare `tsc --noEmit` can
+report missing Next route types. Generate them first with `npx next typegen`
+(or by starting `npm run dev` once), then re-run `npx tsc --noEmit`.
 
-## Schema
+---
 
-Ten tables, all with row level security enabled:
+## 3. Deployment steps left to the partner (not performed here)
 
-| Table                     | Purpose                                                        |
-| ------------------------- | -------------------------------------------------------------- |
-| `profiles`                | Provider business; public only while `status = 'active'`       |
-| `services`                | Bookable services; `price_display` is free text, never charged |
-| `availability_rules`      | Recurring weekly windows (`weekday` 0 = Sunday … 6 = Saturday) |
-| `availability_exceptions` | Date overrides; both times null blocks the whole day           |
-| `clients`                 | E.164-keyed client; `origin_profile_id` is immutable once set  |
-| `bookings`                | Confirmed/completed/cancelled appointments                     |
-| `reviews`                 | One verified review per completed booking, rating 1–5          |
-| `referral_credits`        | $5 fee-discount ledger for completed cross-bookings            |
-| `admin_actions`           | Append-only audit log                                          |
-| `complementary_services`  | Admin-editable category suggestion map                         |
+1. **Supabase project in an EU region.** Create the project, then apply the
+   migrations **in order**: `0001_init.sql`, `0002_create_booking.sql`,
+   `0003_complete_booking.sql`, `0004_brochure_content.sql` (`supabase db push`
+   after linking, or paste/run them with `psql "$DATABASE_URL"`). Load
+   `supabase/seed.sql` for the two founding providers and the complementarity
+   map, replacing placeholder phone numbers with the real ones.
+2. **Real database verification.** Run `supabase db reset` locally against real
+   Postgres and re-run the booking race and credit-cap e2e cases there. Confirm
+   RLS denies anonymous reads of `clients`, `bookings` and non-active profiles,
+   and that two concurrent completions post at most one active credit. The
+   in-memory harness cannot prove those guarantees.
+3. **Secrets.** Set every entry from `.env.example` in the hosting provider's
+   environment (server-side only):
+   `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   `SUPABASE_SERVICE_ROLE_KEY`, `LINK_SECRET`, `CRON_SECRET`, `ADMIN_SECRET`.
+   The anon key is public by design; the service-role key, `LINK_SECRET`,
+   `CRON_SECRET` and `ADMIN_SECRET` must never be prefixed `NEXT_PUBLIC_` or
+   exposed in client code. Rotate any value that was ever committed.
+4. **Hosting.** Deploy `platform/` to Vercel or Netlify with Node 20+. Set the
+   project root to `platform/` (not the repository root) and use the standard
+   Next.js build (`npm run build`). No custom rewrites are required.
+5. **Type generation on the clean checkout.** Run `npm ci`, then
+   `npx next typegen` (or start the dev server once), then `npx tsc --noEmit`
+   and `npx vitest run` before publishing the build.
+6. **Hourly completion cron.** Schedule `GET /api/cron/complete` once per hour
+   with header `x-cron-secret: <CRON_SECRET>` (e.g. Vercel Cron or an external
+   scheduler). Confirm a wrong secret returns 401 and a valid call returns
+   `{"completed": n}`.
+7. **Verify live, then redirect the old site.** Run the same happy-path e2e
+   against the deployed URL (point Playwright's `use.baseURL` in
+   `playwright.config.ts` at the deployment and disable its local `webServer`,
+   or supply a deployment-specific config; set the test secrets for that
+   environment). Do **not** run destructive admin fixtures against real
+   customer data without a clean test project. Check
+   `/p/restore-by-maya` shows the real legacy messages and no card fields, the
+   signed-link flow works, and the admin metrics load. Only then switch
+   `restorebymaya.netlify.app` from the banner to a full redirect to the
+   platform profile.
+8. **Old-site banner reconciliation (important).** This worktree's root
+   `index.html` is the committed, richer version; the live uncommitted version
+   in the main checkout is the simplified one. Do **not** overwrite the live
+   file with this worktree's copy. Manually add the small `#platform-banner`
+   block from this worktree's `index.html` to the live file, replace both
+   `https://YOUR-PLATFORM-URL.example` placeholders with the deployed URL, and
+   keep the live file's existing content. Remove the banner only when the full
+   redirect is switched on.
 
-### Integrity rules enforced by the database
+No deploy, push, merge, remote service creation or publication was performed by
+the implementer.
 
-- A partial unique index on `bookings(profile_id, start_at)` where
-  `status <> 'cancelled'` makes double-booking a database error; cancelling
-  frees the slot.
-- `reviews.booking_id` is unique, and a trigger rejects reviews unless the
-  booking is `completed` with the same client and provider. Only the provider
-  (or an admin/auto-complete job) can mark a booking completed, so a client
-  cannot mint a review for themselves.
-- `reviews.rating` is constrained to 1-5.
-- Providers cannot change their own `profiles.status` or `trial_ends_at`; only
-  an admin (or the service role) can approve, pause or extend a trial.
-- A booking's `client_id`, `profile_id` and `service_id` are immutable for
-  non-privileged callers, and a composite FK ties `(profile_id, service_id)` to
-  `services` — a client cannot move a booking onto another provider's calendar.
-- `clients.origin_profile_id` / `attributed_at` cannot change once set.
-- There is no delete policy on providers/bookings: pause and cancel instead.
+---
 
-### RLS model
+## 4. Manual fee collection (no payment processing)
 
-Identity comes from the Supabase JWT:
+The platform **never** handles service payments, card details or deposits.
+Prices are display strings; the client pays the provider in person. The only
+money-like object is the $5 referral-credit discount ledger.
 
-- provider: `profile_id` claim (custom claim on the Auth user)
-- client: `client_id` claim (issued after verifying a signed link)
-- admin: `app_metadata.role = 'admin'` (checked by `is_admin()`)
-- anonymous: public catalog and registration only
+- **Trial:** a provider is listed and bookable immediately after admin approval,
+  with no card and no review gate. `trial_ends_at` is stamped 30 days ahead at
+  approval. Re-activating a paused provider does **not** restart the clock.
+- **Fee:** $20/month per business starts after the 30 days. Collection is manual:
+  bank transfer or cash, recorded by the admin in an offline billing sheet with
+  the provider name, month, amount and date. Write an `admin_actions` audit row
+  for each manual billing adjustment.
+- **Founding providers (Maya and the nail artist):** per the agreed founding
+  plan, the first three months are free and the $20 fee starts in month 4. The
+  database only stores the 30-day trial stamp, so the admin must record the
+  agreed three-month end date in the billing sheet and **must not** pause or
+  bill during that period. No automatic subscription state machine exists.
+- **Referral credits:** one active $5 credit per (client, originating provider)
+  per 12 months, posted only on a completed cross-booking. Before billing, the
+  admin reads active credits for that provider from `referral_credits`
+  (`origin_profile_id = <provider>`, `voided = false`), subtracts up to $5 per
+  qualifying client from that month's fee, records the redemption in the sheet
+  and audit log, then marks the redeemed rows voided so they cannot be reused.
+- **Non-payment:** admin-managed **soft pause** only (`pause` action in the
+  console). There is no automatic de-listing, deletion or review-based demotion.
+  `activate` restores visibility without resetting the trial. Cancel a booking
+  rather than deleting it; audit rows are append-only.
+- **No money claims in UI:** never add card, deposit, invoice or payment fields
+  to registration, booking or admin flows.
 
-v1 does not provision custom claims. Provider, admin and client writes will run
-through server routes using the service-role key with explicit server-side
-authorization (ADMIN_SECRET for admin routes, the HMAC token for client
-routes); those routes are later tasks. The claim-based policies and integrity
-triggers remain as defence in depth; do not widen public RLS to make a route
-work.
+### Data export / deletion on request (GDPR)
 
-Anonymous visitors can read active profiles, active services, availability of
-active providers, reviews and the complementarity map; they can insert a
-`pending` profile and a client row. Booking creation is a server-side flow with
-the service role — the booking identity trigger rejects anonymous inserts.
-Anonymous visitors cannot read another client's phone/email, bookings or
-reviews. Providers see only rows for their own `profile_id` (plus the clients
-who have booked them). Admins see everything and every admin write is expected
-to be recorded in `admin_actions`.
+EU-hosted, minimal data: name, phone, optional email, services, bookings,
+reviews and the credit ledger. On a verified request, an admin with service-role
+access exports the client's rows from `clients`, `bookings`, `reviews` and
+`referral_credits` (filter by `client_id`) as JSON and delivers them securely,
+then deletes those rows in the same order (credits → reviews → bookings →
+client) and logs the action in `admin_actions`. Provider and audit rows are kept
+for integrity/accounting unless the request explicitly covers them. Never
+perform this against production without the partner's authorization.
 
-**Trust boundary:** signed-link actions (a client reading "my bookings",
-cancelling, or posting a review) are authorised by the HMAC token in the app,
-which RLS cannot see. Those routes must verify the token and use a privileged
-service-role client; never widen the policies to anonymous access to make them
-work.
+---
 
-## Business rules
+## 5. Known security debt / accepted risk
 
-`BUSINESS` in `src/lib/config.ts` is the single source of truth:
-
-- $20/month operating fee, 30-day free trial, no card
-- $5 referral credit on a completed cross-booking
-- 30-day attribution window
-- one credit per (client, originating provider) pair per 12 months
-- bookings auto-complete 24 hours after the slot starts
-
-Prices are display strings only. The platform never processes, stores or
-guarantees payments for services.
+- **Phone as credential (v1 pilot).** A client link is an HMAC signed token tied
+  to a phone-derived client ID, issued without out-of-band proof of ownership.
+  Anyone who knows a client's phone number can obtain a client-scoped link and
+  view or cancel that client's bookings. This is knowingly accepted for the
+  local pilot because there is no SMS/mailer in v1. **v2 must verify phone
+  ownership with a one-time code before issuing any manage-all client token.**
+  Keep token expiry at 30 days, never mutate an existing client's email/locale
+  from a booking request, and never expose `LINK_SECRET`.
+- Admin and cron routes trust shared secrets (`ADMIN_SECRET`, `CRON_SECRET`);
+  keep them long, random and server-only. RLS remains strict: do not widen
+  public policies to make a route work.
+- No provider can see another provider's client list: there is no lead entity,
+  no provider-scoped client API, and anon keys cannot read `clients` or
+  `bookings`.
