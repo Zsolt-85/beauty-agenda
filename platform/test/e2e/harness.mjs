@@ -19,6 +19,7 @@ const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "e2e-anon-key";
 const SERVICE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY ?? "e2e-service-role-key";
 const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "e2e-admin-secret";
+const LINK_SECRET = process.env.LINK_SECRET ?? "e2e-link-secret";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PUBLIC_TABLES = new Set([
@@ -183,6 +184,26 @@ function wantsSingle(req) {
   return String(req.headers.accept ?? "").includes("vnd.pgrst.object+json");
 }
 
+// 0001_init.sql's partial unique index bookings_active_slot_idx. Checked at
+// insert time with no await in between, so two concurrent POSTs cannot both win.
+function activeBookingAt(profileId, startAt, except = null) {
+  return table("bookings").find(
+    (row) =>
+      row !== except &&
+      row.status !== "cancelled" &&
+      row.profile_id === profileId &&
+      row.start_at === startAt,
+  );
+}
+
+function uniqueViolation(res) {
+  send(res, 409, {
+    code: "23505",
+    message: 'duplicate key value violates unique constraint "bookings_active_slot_idx"',
+    details: "Key (profile_id, start_at) already exists.",
+  });
+}
+
 function respond(res, status, rows, req) {
   if (wantsSingle(req)) {
     if (!rows.length) {
@@ -239,6 +260,16 @@ async function handleRest(req, res, url) {
       send(res, 401, { message: "RLS: operation not permitted" });
       return;
     }
+    if (
+      name === "bookings" &&
+      incoming.some(
+        (row) =>
+          row.status !== "cancelled" && activeBookingAt(row.profile_id, row.start_at),
+      )
+    ) {
+      uniqueViolation(res);
+      return;
+    }
     const inserted = incoming.map((row) => ({
       id: randomUUID(),
       created_at: new Date().toISOString(),
@@ -268,10 +299,114 @@ async function handleRest(req, res, url) {
   send(res, 405, { message: `Unsupported method ${req.method}` });
 }
 
+// The server-side booking route calls this Postgres function through PostgREST.
+// The stub mirrors its single-transaction behaviour: validate, check the
+// partial unique index, upsert the client by E.164 phone, then insert.
+async function handleRpc(req, res, url) {
+  const name = url.pathname.split("/").pop();
+  if (name !== "create_booking") {
+    send(res, 404, { message: `Unknown function ${name}` });
+    return;
+  }
+  if (caller(req) !== "service") {
+    send(res, 401, { message: "booking writes require the service role" });
+    return;
+  }
+  if (req.method !== "POST") {
+    send(res, 405, { message: `Unsupported method ${req.method}` });
+    return;
+  }
+
+  const p = await readBody(req);
+  const profile = table("profiles").find((row) => row.id === p.p_profile_id);
+  if (!profile || profile.status !== "active") {
+    send(res, 400, { code: "23514", message: "profile is not bookable" });
+    return;
+  }
+  const service = table("services").find(
+    (row) => row.id === p.p_service_id && row.profile_id === p.p_profile_id,
+  );
+  if (!service || service.active === false) {
+    send(res, 400, { code: "23514", message: "service is not bookable for this provider" });
+    return;
+  }
+  const startAt = String(p.p_start_at);
+  const endAt = String(p.p_end_at);
+  if (!(Date.parse(endAt) > Date.parse(startAt))) {
+    send(res, 400, { code: "23514", message: "booking end must be after its start" });
+    return;
+  }
+
+  const old = p.p_replace_booking_id
+    ? table("bookings").find((row) => row.id === p.p_replace_booking_id)
+    : null;
+  if (p.p_replace_booking_id && !old) {
+    send(res, 404, { code: "23503", message: "booking to reschedule was not found" });
+    return;
+  }
+  if (old && old.status !== "confirmed") {
+    send(res, 409, { code: "23514", message: "only confirmed bookings can be rescheduled" });
+    return;
+  }
+
+  if (activeBookingAt(p.p_profile_id, startAt, old)) {
+    uniqueViolation(res);
+    return;
+  }
+
+  let client = table("clients").find((row) => row.phone_e164 === p.p_phone_e164);
+  if (client && old && old.client_id !== client.id) {
+    send(res, 403, { code: "42501", message: "booking identity cannot be changed" });
+    return;
+  }
+  if (!client) {
+    client = {
+      id: randomUUID(),
+      created_at: new Date().toISOString(),
+      phone_e164: p.p_phone_e164,
+      email: p.p_email ?? null,
+      locale: p.p_locale ?? "ro",
+      origin_profile_id: p.p_origin_profile_id ?? null,
+      attributed_at: null,
+    };
+    table("clients").push(client);
+  } else {
+    client.email = client.email ?? p.p_email ?? null;
+    client.locale = p.p_locale ?? client.locale;
+  }
+
+  if (old) old.status = "cancelled";
+  const booking = {
+    id: randomUUID(),
+    created_at: new Date().toISOString(),
+    client_id: client.id,
+    profile_id: p.p_profile_id,
+    service_id: p.p_service_id,
+    start_at: startAt,
+    end_at: endAt,
+    status: "confirmed",
+    completed_at: null,
+  };
+  table("bookings").push(booking);
+  send(res, 201, [{ client_id: client.id, booking_id: booking.id }]);
+}
+
 const mock = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  if (url.pathname.startsWith("/rest/v1/rpc/")) {
+    handleRpc(req, res, url).catch((error) => {
+      send(res, 500, { message: String(error) });
+    });
+    return;
+  }
   if (url.pathname.startsWith("/rest/v1/")) {
     handleRest(req, res, url).catch((error) => {
+      send(res, 500, { message: String(error) });
+    });
+    return;
+  }
+  if (url.pathname.startsWith("/rpc/")) {
+    handleRpc(req, res, url).catch((error) => {
       send(res, 500, { message: String(error) });
     });
     return;
@@ -285,6 +420,7 @@ console.log(`[e2e] Supabase stub listening on ${MOCK_PORT}`);
 // The secret must never reach the browser. It is only used by the harness's
 // Next process and sent by the test as an x-admin-secret header.
 process.env.ADMIN_SECRET ??= ADMIN_SECRET;
+process.env.LINK_SECRET ??= LINK_SECRET;
 
 const app = next({ dev: true, dir: process.cwd() });
 await app.prepare();

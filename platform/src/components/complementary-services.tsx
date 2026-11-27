@@ -11,15 +11,18 @@ export default function ComplementaryServices({
   profile,
   suggestions,
   locale = "ro",
+  titleKey = "profile.complementary.title",
 }: {
   profile: Profile;
   suggestions: Profile[];
   locale?: Locale;
+  /** The confirmation screen uses the booking-specific wording of the same recommendation. */
+  titleKey?: string;
 }) {
   return (
     <section aria-labelledby="complementary-heading">
       <h2 id="complementary-heading">
-        {interpolate(t(locale, "profile.complementary.title"), {
+        {interpolate(t(locale, titleKey), {
           provider: profile.business_name,
         })}
       </h2>

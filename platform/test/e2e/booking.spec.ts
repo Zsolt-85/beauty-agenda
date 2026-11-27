@@ -1,0 +1,294 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "e2e-admin-secret";
+const SERVICE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ?? "e2e-service-role-key";
+const REST_BASE = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
+const adminHeaders = { "x-admin-secret": ADMIN_SECRET };
+
+interface AdminRow {
+  id: string;
+  business_name: string;
+  status: string;
+  [key: string]: unknown;
+}
+
+interface AdminPayload {
+  profiles: AdminRow[];
+  services: Array<{ id: string; profile_id: string; name: string; duration_min: number }>;
+}
+
+interface BookingRow {
+  id: string;
+  client_id: string;
+  profile_id: string;
+  service_id: string;
+  start_at: string;
+  status: "confirmed" | "completed" | "cancelled";
+}
+
+interface BookingResponse {
+  bookingId: string;
+  signedLink: string;
+  whatsappText?: string;
+  whatsappUrl?: string;
+}
+
+async function adminState(request: APIRequestContext): Promise<AdminPayload> {
+  const response = await request.get("/api/admin", { headers: adminHeaders });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as AdminPayload;
+}
+
+/** Read-only fixture access with the service key; the browser can never do this. */
+async function restRows<T>(request: APIRequestContext, table: string): Promise<T[]> {
+  const response = await request.get(`${REST_BASE}/rest/v1/${table}`, {
+    headers: { apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}` },
+  });
+  expect(response.status(), `fixture read of ${table}`).toBe(200);
+  return (await response.json()) as T[];
+}
+
+function maya(state: AdminPayload): AdminRow {
+  const profile = state.profiles.find((row) => row.business_name === "Restore by Maya");
+  expect(profile, "seeded Maya profile is missing").toBeDefined();
+  expect(profile!.status).toBe("active");
+  return profile!;
+}
+
+function mayaService(state: AdminPayload): AdminPayload["services"][number] {
+  const service = state.services.find((row) => row.profile_id === maya(state).id);
+  expect(service, "seeded Maya service is missing").toBeDefined();
+  return service!;
+}
+
+/** Pick a generated slot nobody has booked yet, so each test is independent. */
+async function freeSlot(
+  request: APIRequestContext,
+  page: Page,
+  profileId: string,
+): Promise<string> {
+  await page.goto(`/book/${profileId}?locale=en`);
+  const slotSelect = page.getByLabel("Available time");
+  await expect(slotSelect).toBeVisible();
+  const values = await slotSelect.locator("option").evaluateAll((options) =>
+    options
+      .map((option) => (option as HTMLOptionElement).value)
+      .filter((value) => value !== ""),
+  );
+  expect(values.length, "the booking page must offer generated slots").toBeGreaterThan(0);
+
+  const bookings = await restRows<BookingRow>(request, "bookings");
+  const taken = new Set(
+    bookings.filter((row) => row.status !== "cancelled").map((row) => row.start_at),
+  );
+  const chosen = values.find((value) => !taken.has(value));
+  expect(chosen, "no free generated slot left").toBeDefined();
+  return chosen!;
+}
+
+async function postBooking(
+  request: APIRequestContext,
+  body: Record<string, unknown>,
+) {
+  return request.post("/api/bookings", { data: body });
+}
+
+function tokenFrom(signedLink: string): string {
+  const token = new URL(signedLink).searchParams.get("token");
+  expect(token, "signed link must carry a token").toBeTruthy();
+  return token!;
+}
+
+function bookingBody(
+  profileId: string,
+  serviceId: string,
+  startAt: string,
+  phone = "0770 441 923",
+  email?: string,
+) {
+  return {
+    profileId,
+    serviceId,
+    startAt,
+    name: "Test Client",
+    phone,
+    ...(email === undefined ? {} : { email }),
+    locale: "en",
+  };
+}
+
+test("a client books a generated slot and receives a signed link and complementary suggestions", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+
+  await expect(page.getByLabel(/card|payment|invoice|deposit|fee/i)).toHaveCount(0);
+  await page.getByLabel("Service").selectOption(service.id);
+  await page.getByLabel("Available time").selectOption(startAt);
+  await page.getByLabel("Name").fill("Test Client");
+  await page.getByLabel("Phone").fill("0770 441 923");
+  await page.getByRole("button", { name: "Confirm booking" }).click();
+
+  await expect(page.getByTestId("booking-confirmation")).toContainText(
+    /appointment is confirmed/i,
+  );
+  const link = page.getByTestId("booking-signed-link");
+  await expect(link).toBeVisible();
+  expect(await link.getAttribute("href")).toContain("token=");
+  const whatsapp = page.getByTestId("booking-whatsapp-link");
+  await expect(whatsapp).toBeVisible();
+  expect(await whatsapp.getAttribute("href")).toContain("wa.me/");
+
+  // The shared ComplementaryServices component is mounted on the confirmation.
+  await expect(page.getByTestId("complementary-suggestion")).toContainText([
+    "Nails by Andreea",
+  ]);
+
+  const row = (await restRows<BookingRow>(request, "bookings")).find(
+    (booking) =>
+      booking.profile_id === profile.id && booking.start_at === startAt,
+  );
+  expect(row, "the confirmed booking row must exist").toBeDefined();
+  expect(row!.status).toBe("confirmed");
+  expect(row!.service_id).toBe(service.id);
+  expect(tokenFrom(await link.getAttribute("href") ?? "")).toBeTruthy();
+});
+
+test("two concurrent requests for one slot yield exactly one booking and one 409", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+
+  const [first, second] = await Promise.all([
+    postBooking(
+      request,
+      bookingBody(profile.id, service.id, startAt, "0770 441 923"),
+    ),
+    postBooking(
+      request,
+      bookingBody(profile.id, service.id, startAt, "0740 111 222"),
+    ),
+  ]);
+
+  const statuses = [first.status(), second.status()].sort();
+  expect(statuses).toEqual([201, 409]);
+  const conflict = first.status() === 409 ? first : second;
+  expect((await conflict.json()).error).toMatch(/no longer available/i);
+
+  const booked = (await restRows<BookingRow>(request, "bookings")).filter(
+    (booking) =>
+      booking.profile_id === profile.id &&
+      booking.start_at === startAt &&
+      booking.status !== "cancelled",
+  );
+  expect(booked).toHaveLength(1);
+});
+
+test("an invalid phone is rejected with 422 and creates no booking", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+
+  const before = (await restRows<BookingRow>(request, "bookings")).length;
+  const response = await postBooking(
+    request,
+    bookingBody(profile.id, service.id, startAt, "+1 555 0100"),
+  );
+  expect(response.status()).toBe(422);
+  expect((await response.json()).error).toMatch(/romanian mobile/i);
+  expect((await restRows<BookingRow>(request, "bookings")).length).toBe(before);
+});
+
+test("a signed token cancels a booking but keeps the row for audit, freeing the slot", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+
+  const created = await postBooking(
+    request,
+    bookingBody(profile.id, service.id, startAt),
+  );
+  expect(created.status()).toBe(201);
+  const { bookingId, signedLink } = (await created.json()) as BookingResponse;
+  const token = tokenFrom(signedLink);
+
+  const denied = await request.patch(`/api/bookings/${bookingId}`, {
+    data: { token: `${token}tampered`, action: "cancel" },
+  });
+  expect([401, 403]).toContain(denied.status());
+
+  const cancelled = await request.patch(`/api/bookings/${bookingId}`, {
+    data: { token, action: "cancel" },
+  });
+  expect(cancelled.status()).toBe(200);
+
+  const rows = await restRows<BookingRow>(request, "bookings");
+  expect(rows.find((booking) => booking.id === bookingId)!.status).toBe("cancelled");
+
+  const rebooked = await postBooking(
+    request,
+    bookingBody(profile.id, service.id, startAt, "0740 111 222"),
+  );
+  expect(rebooked.status()).toBe(201);
+});
+
+test("a signed token reschedules a booking without leaving two active rows", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const firstStart = await freeSlot(request, page, profile.id);
+  const allOptions = await page
+    .getByLabel("Available time")
+    .locator("option")
+    .evaluateAll((options) =>
+      options
+        .map((option) => (option as HTMLOptionElement).value)
+        .filter((value) => value !== ""),
+    );
+  const newStart = allOptions.find((value) => value !== firstStart);
+  expect(newStart, "two generated slots are needed for rescheduling").toBeDefined();
+
+  const created = await postBooking(
+    request,
+    bookingBody(profile.id, service.id, firstStart),
+  );
+  expect(created.status()).toBe(201);
+  const { bookingId, signedLink } = (await created.json()) as BookingResponse;
+
+  const response = await request.patch(`/api/bookings/${bookingId}`, {
+    data: { token: tokenFrom(signedLink), action: "reschedule", startAt: newStart },
+  });
+  expect(response.status()).toBe(200);
+  const payload = (await response.json()) as { bookingId: string };
+  expect(payload.bookingId).not.toBe(bookingId);
+
+  const rows = (await restRows<BookingRow>(request, "bookings")).filter(
+    (booking) =>
+      booking.profile_id === profile.id &&
+      [firstStart, newStart].includes(booking.start_at),
+  );
+  expect(rows.find((booking) => booking.id === bookingId)!.status).toBe("cancelled");
+  expect(rows.find((booking) => booking.id === payload.bookingId)!.status).toBe(
+    "confirmed",
+  );
+});

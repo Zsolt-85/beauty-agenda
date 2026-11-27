@@ -69,6 +69,13 @@ const ro: Catalogue = {
 
   "booking.title": "Rezervă o programare",
   "booking.confirmation": "Programarea ta este confirmată.",
+  "booking.back": "Înapoi la profil",
+  "booking.link": "Vezi programarea mea",
+  "booking.whatsapp": "Trimite linkul pe WhatsApp",
+  "booking.whatsapp.text":
+    "Programarea ta la {provider} este confirmată pentru {time}. Vezi sau modifică programarea aici: {link}",
+  "booking.error.phone": "Telefonul trebuie să fie un număr de mobil românesc.",
+  "booking.error.generic": "Rezervarea nu a putut fi finalizată. Încearcă din nou.",
   "booking.form.name": "Nume",
   "booking.form.phone": "Telefon",
   "booking.form.email": "Email (opțional)",
@@ -145,6 +152,13 @@ const hu: Catalogue = {
 
   "booking.title": "Időpont foglalása",
   "booking.confirmation": "Az időpontod megerősítve.",
+  "booking.back": "Vissza a profilhoz",
+  "booking.link": "A foglalásom megtekintése",
+  "booking.whatsapp": "Link küldése WhatsAppen",
+  "booking.whatsapp.text":
+    "Az időpontod a(z) {provider} szolgáltatónál megerősítve: {time}. Itt tekintheted meg vagy módosíthatod: {link}",
+  "booking.error.phone": "A telefonszám román mobil szám kell legyen.",
+  "booking.error.generic": "A foglalás nem sikerült. Próbáld újra.",
   "booking.form.name": "Név",
   "booking.form.phone": "Telefonszám",
   "booking.form.email": "Email (opcionális)",
@@ -220,6 +234,13 @@ const en: Catalogue = {
 
   "booking.title": "Book an appointment",
   "booking.confirmation": "Your appointment is confirmed.",
+  "booking.back": "Back to profile",
+  "booking.link": "View my booking",
+  "booking.whatsapp": "Send the link on WhatsApp",
+  "booking.whatsapp.text":
+    "Your appointment with {provider} is confirmed for {time}. View or change it here: {link}",
+  "booking.error.phone": "Phone must be a Romanian mobile number.",
+  "booking.error.generic": "The booking could not be completed. Please try again.",
   "booking.form.name": "Name",
   "booking.form.phone": "Phone",
   "booking.form.email": "Email (optional)",
