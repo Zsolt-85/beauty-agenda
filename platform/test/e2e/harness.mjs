@@ -43,6 +43,11 @@ const ALLOWED_TABLES = new Set([
   "complementary_services",
 ]);
 
+// Test-only control for the "failure after the status claim, before commit"
+// scenario. The SQL function has no exception block, so a failure rolls the
+// whole call back; the stub stages mutations and applies them only on success.
+let failCompleteNext = false;
+
 /** @type {Map<string, Array<Record<string, unknown>>>} */
 const rowsByTable = new Map();
 function table(name) {
@@ -299,17 +304,106 @@ async function handleRest(req, res, url) {
   send(res, 405, { message: `Unsupported method ${req.method}` });
 }
 
-// The server-side booking route calls this Postgres function through PostgREST.
-// The stub mirrors its single-transaction behaviour: validate, check the
-// partial unique index, upsert the client by E.164 phone, then insert.
+function monthsBeforeMs(instantMs, months) {
+  const date = new Date(instantMs);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() - months);
+  const lastDay = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return date.getTime();
+}
+
+/**
+ * Stub of migration 0003's complete_booking function: claim + cap check +
+ * credit insert, all applied together or not at all. Node's single-threaded
+ * request loop plays the role of the Postgres advisory lock for the test.
+ */
+function handleCompleteRpc(res, p) {
+  const id = String(p.p_booking_id);
+  const completedAt = String(p.p_completed_at);
+  const rowOf = (status, completed, creditPosted, now, reason) => ({
+    booking_id: id,
+    status,
+    completed_at: completed,
+    credit_posted: creditPosted,
+    completed_now: now,
+    reason,
+  });
+
+  const booking = table("bookings").find((row) => row.id === id);
+  if (!booking) {
+    send(res, 200, [rowOf("missing", null, false, false, "booking not found")]);
+    return;
+  }
+  if (booking.status !== "confirmed") {
+    send(res, 200, [
+      rowOf(booking.status, booking.completed_at, false, false, "not confirmed"),
+    ]);
+    return;
+  }
+
+  const completedMs = Date.parse(completedAt);
+  const client = table("clients").find((row) => row.id === booking.client_id);
+  let creditRow = null;
+  if (
+    client?.origin_profile_id &&
+    booking.profile_id !== client.origin_profile_id &&
+    client.attributed_at
+  ) {
+    const attributedMs = Date.parse(client.attributed_at);
+    const inWindow =
+      attributedMs <= completedMs && completedMs <= attributedMs + 30 * DAY_MS;
+    const cutoff = monthsBeforeMs(completedMs, 12);
+    const alreadyCredited = table("referral_credits").some(
+      (credit) =>
+        credit.client_id === client.id &&
+        credit.origin_profile_id === client.origin_profile_id &&
+        credit.voided === false &&
+        Date.parse(credit.created_at) >= cutoff &&
+        Date.parse(credit.created_at) <= completedMs,
+    );
+    if (inWindow && !alreadyCredited) {
+      creditRow = {
+        client_id: client.id,
+        origin_profile_id: client.origin_profile_id,
+        booked_profile_id: booking.profile_id,
+        booking_id: booking.id,
+        amount_usd: 5,
+        created_at: completedAt,
+        voided: false,
+      };
+    }
+  }
+
+  // Simulated failure after the claim is staged but before the transaction
+  // commits: no mutation is applied, so a retry can still claim the booking.
+  if (failCompleteNext) {
+    failCompleteNext = false;
+    send(res, 500, { code: "P0001", message: "injected post-claim failure" });
+    return;
+  }
+
+  booking.status = "completed";
+  booking.completed_at = completedAt;
+  if (creditRow) table("referral_credits").push({ id: randomUUID(), ...creditRow });
+  send(res, 200, [
+    rowOf("completed", completedAt, creditRow !== null, true, creditRow ? "credit posted" : "no credit"),
+  ]);
+}
+
+// The server-side booking route calls these Postgres functions through PostgREST.
+// The stub mirrors their single-transaction behaviour in memory.
 async function handleRpc(req, res, url) {
   const name = url.pathname.split("/").pop();
-  if (name !== "create_booking") {
+  if (name !== "create_booking" && name !== "complete_booking") {
     send(res, 404, { message: `Unknown function ${name}` });
     return;
   }
   if (caller(req) !== "service") {
-    send(res, 401, { message: "booking writes require the service role" });
+    send(res, 401, { message: "function writes require the service role" });
     return;
   }
   if (req.method !== "POST") {
@@ -318,6 +412,11 @@ async function handleRpc(req, res, url) {
   }
 
   const p = await readBody(req);
+  if (name === "complete_booking") {
+    handleCompleteRpc(res, p);
+    return;
+  }
+
   const profile = table("profiles").find((row) => row.id === p.p_profile_id);
   if (!profile || profile.status !== "active") {
     send(res, 400, { code: "23514", message: "profile is not bookable" });
@@ -390,8 +489,21 @@ async function handleRpc(req, res, url) {
   send(res, 201, [{ client_id: client.id, booking_id: booking.id }]);
 }
 
+async function handleControl(req, res) {
+  const body = await readBody(req);
+  if (body.failCompleteNext === true) failCompleteNext = true;
+  if (body.resetFailCompleteNext === true) failCompleteNext = false;
+  send(res, 200, { failCompleteNext });
+}
+
 const mock = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  if (url.pathname === "/__e2e/control") {
+    handleControl(req, res).catch((error) => {
+      send(res, 500, { message: String(error) });
+    });
+    return;
+  }
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     handleRpc(req, res, url).catch((error) => {
       send(res, 500, { message: String(error) });

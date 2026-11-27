@@ -88,6 +88,18 @@ async function restInsert(
   return (((await response.json()) as Row[])[0]).id;
 }
 
+/** Test-only hook on the Supabase stub: fail the next completion after claim. */
+async function control(
+  request: APIRequestContext,
+  body: Record<string, boolean>,
+): Promise<void> {
+  const response = await request.post(`${REST_BASE}/__e2e/control`, {
+    headers: serviceHeaders,
+    data: body,
+  });
+  expect(response.status(), "e2e control endpoint").toBe(200);
+}
+
 async function freeSlot(
   request: APIRequestContext,
   page: Page,
@@ -307,6 +319,91 @@ test("cancelling a cross-booking before completion voids its credit and revokes 
   await page.goto(withLocale(cross.signedLink));
   const card = page.getByTestId("my-booking").filter({ hasText: "Manichiură" });
   await expect(card.getByTestId("review-link")).toHaveCount(0);
+});
+
+test("two concurrent cross-bookings for one client and origin post exactly one credit", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const maya = profilesNamed(state, "Restore by Maya");
+  const andreea = profilesNamed(state, "Nails by Andreea");
+  const before = state.metrics!;
+  const phone = "0722 100 303";
+
+  // Attribution event, completed so it cannot itself earn a credit.
+  const first = await book(request, maya.id, serviceFor(state, maya.id).id, phone, page);
+  expect((await markCompleted(request, first.bookingId)).status).toBe(200);
+
+  // Two different confirmed cross-bookings, same client and origin.
+  const one = await book(request, andreea.id, serviceFor(state, andreea.id).id, phone, page);
+  const two = await book(request, andreea.id, serviceFor(state, andreea.id).id, phone, page);
+  expect(two.bookingId).not.toBe(one.bookingId);
+
+  const [firstResult, secondResult] = await Promise.all([
+    markCompleted(request, one.bookingId),
+    markCompleted(request, two.bookingId),
+  ]);
+  expect(firstResult.status, JSON.stringify(firstResult.body)).toBe(200);
+  expect(secondResult.status, JSON.stringify(secondResult.body)).toBe(200);
+  expect(firstResult.body.status).toBe("completed");
+  expect(secondResult.body.status).toBe("completed");
+
+  const ledger = (await restRows<CreditRow>(request, "referral_credits")).filter((row) =>
+    [one.bookingId, two.bookingId].includes(row.booking_id),
+  );
+  const active = ledger.filter((row) => !row.voided);
+  expect(active, "the 12-month cap must allow only one active credit").toHaveLength(1);
+  expect(Number(active[0].amount_usd)).toBe(5);
+  expect(active[0].client_id).toBe(first.clientId);
+  expect(active[0].origin_profile_id).toBe(maya.id);
+  expect((await adminState(request)).metrics!.credits).toBe(before.credits + 1);
+});
+
+test("a failure after the status claim rolls back and the retry posts the credit", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const maya = profilesNamed(state, "Restore by Maya");
+  const andreea = profilesNamed(state, "Nails by Andreea");
+  const before = state.metrics!;
+  const phone = "0722 100 404";
+
+  await book(request, maya.id, serviceFor(state, maya.id).id, phone, page);
+  const cross = await book(request, andreea.id, serviceFor(state, andreea.id).id, phone, page);
+
+  try {
+    await control(request, { failCompleteNext: true });
+    const failed = await markCompleted(request, cross.bookingId);
+    expect(failed.status).toBe(500);
+
+    // The status claim rolled back with the failed credit post: retry is safe.
+    const stillConfirmed = (await restRows<BookingRow>(request, "bookings")).find(
+      (row) => row.id === cross.bookingId,
+    )!;
+    expect(stillConfirmed.status).toBe("confirmed");
+    expect(stillConfirmed.completed_at).toBeNull();
+    expect(
+      (await restRows<CreditRow>(request, "referral_credits")).some(
+        (row) => row.booking_id === cross.bookingId,
+      ),
+    ).toBe(false);
+
+    const retried = await markCompleted(request, cross.bookingId);
+    expect(retried.status, JSON.stringify(retried.body)).toBe(200);
+    expect(retried.body.status).toBe("completed");
+
+    const earned = (await restRows<CreditRow>(request, "referral_credits")).find(
+      (row) => row.booking_id === cross.bookingId,
+    );
+    expect(earned, "the retry must post the $5 credit").toBeDefined();
+    expect(earned!.voided).toBe(false);
+    expect(Number(earned!.amount_usd)).toBe(5);
+    expect((await adminState(request)).metrics!.credits).toBe(before.credits + 1);
+  } finally {
+    await control(request, { resetFailCompleteNext: true });
+  }
 });
 
 test("a soft pause and re-activation does not restart the 30-day trial", async ({

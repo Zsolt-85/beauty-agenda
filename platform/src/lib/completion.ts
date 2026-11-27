@@ -7,104 +7,50 @@
  * more than BUSINESS.completionHours past its slot start. Completing is what
  * makes a booking reviewable and what posts a referral credit.
  *
+ * Completion AND credit posting happen in one Postgres function
+ * (`complete_booking`, migration 0003). The TS `creditEligibility` in
+ * credit.ts remains the source of the business reasons and window constants,
+ * but the database function is the AUTHORITY for the 12-month (client, origin)
+ * cap: it checks and inserts under a transaction-scoped advisory lock. If the
+ * function errors, nothing commits — including the status claim — so a retry
+ * is safe. There is deliberately no pending-credit marker.
+ *
  * Every read/write uses the service-role client; public RLS is never widened.
- * A conditional status update is the idempotency guard: only a row still in
- * `confirmed` state is claimed, so two callers can never post two credits.
  */
 
 import { BUSINESS } from "./config";
-import { creditEligibility } from "./credit";
-import type { Booking, Client, ReferralCredit } from "./db/types";
+import type { Booking } from "./db/types";
 import { getSupabaseAdminClient } from "./supabase/server";
 
 const COMPLETION_MS = BUSINESS.completionHours * 60 * 60 * 1000;
 
-type SupabaseAdmin = ReturnType<typeof getSupabaseAdminClient>;
-
-function rows<T>(data: unknown): T[] {
-  return (data ?? []) as T[];
+interface CompletionRow {
+  booking_id: string;
+  status: string;
+  completed_at: string | null;
+  credit_posted: boolean;
+  completed_now: boolean;
+  reason: string;
 }
 
 function fail(error: { message: string } | null, fallback: string): void {
   if (error) throw new Error(error.message || fallback);
 }
 
-/** Claim exactly one confirmed booking. Returns null when someone else won. */
-async function claimBooking(
-  bookingId: string,
-  now: Date,
-): Promise<Booking | null> {
-  const { data, error } = await getSupabaseAdminClient()
-    .from("bookings")
-    .update({ status: "completed", completed_at: now.toISOString() })
-    .eq("id", bookingId)
-    .eq("status", "confirmed")
-    .select();
-  fail(error, "The booking could not be completed");
-  return rows<Booking>(data)[0] ?? null;
-}
-
 /**
- * Post the $5 discount ledger row when this completed booking is a credited
- * cross-booking. `priorCredits` is deliberately filtered by client_id so a
- * different client's credit can never suppress this one.
+ * One atomic call. Returns true only when this caller actually transitioned a
+ * confirmed booking, so cron counts cannot double-report a concurrent sweep.
  */
-async function postCredit(booking: Booking, completedAt: string): Promise<void> {
-  const supabase: SupabaseAdmin = getSupabaseAdminClient();
-  const [clientResult, creditsResult] = await Promise.all([
-    supabase
-      .from("clients")
-      .select("id,origin_profile_id,attributed_at")
-      .eq("id", booking.client_id)
-      .single(),
-    supabase
-      .from("referral_credits")
-      .select("origin_profile_id,created_at,voided")
-      .eq("client_id", booking.client_id),
-  ]);
-  fail(clientResult.error, "The booking client could not be read");
-  fail(creditsResult.error, "The client's credits could not be read");
-
-  const client = clientResult.data as Client | null;
-  if (!client?.origin_profile_id) return;
-
-  const priorCredits = rows<ReferralCredit>(creditsResult.data).map((credit) => ({
-    originProfileId: credit.origin_profile_id,
-    createdAt: new Date(credit.created_at),
-    voided: credit.voided,
-  }));
-  const decision = creditEligibility({
-    clientId: booking.client_id,
-    originProfileId: client.origin_profile_id,
-    bookedProfileId: booking.profile_id,
-    completedAt: new Date(completedAt),
-    priorCredits,
-    clientAttributedAt: client.attributed_at
-      ? new Date(client.attributed_at)
-      : null,
-  });
-  if (!decision.eligible) return;
-
-  const { error } = await supabase.from("referral_credits").insert({
-    client_id: booking.client_id,
-    origin_profile_id: client.origin_profile_id,
-    booked_profile_id: booking.profile_id,
-    booking_id: booking.id,
-    amount_usd: BUSINESS.creditUsd,
-    voided: false,
-  });
-  // A concurrent completion may have inserted the same booking's credit first.
-  // The unique index on booking_id is the final guard; losing that race is fine.
-  if (error && error.code !== "23505") {
-    throw new Error(error.message || "The referral credit could not be posted");
-  }
-}
-
 async function completeOnce(bookingId: string, now: Date): Promise<boolean> {
-  const claimed = await claimBooking(bookingId, now);
-  if (!claimed) return false;
-  await postCredit(claimed, now.toISOString());
-  return true;
+  const { data, error } = await getSupabaseAdminClient().rpc("complete_booking", {
+    p_booking_id: bookingId,
+    p_completed_at: now.toISOString(),
+  });
+  fail(error, "The booking could not be completed");
+
+  const row = (Array.isArray(data) ? data[0] : data) as CompletionRow | null;
+  if (!row) throw new Error("The completion function returned no row");
+  return row.completed_now === true;
 }
 
 /** Provider (or admin) marks a booking completed. Safe to call more than once. */
@@ -125,7 +71,7 @@ export async function autoCompleteExpired(now: Date): Promise<number> {
   fail(error, "Confirmed bookings could not be read");
 
   const cutoff = now.getTime() - COMPLETION_MS;
-  const expired = rows<Booking>(data).filter((booking) => {
+  const expired = ((data ?? []) as Booking[]).filter((booking) => {
     const start = Date.parse(booking.start_at);
     return !Number.isNaN(start) && start < cutoff;
   });
@@ -140,6 +86,7 @@ export async function autoCompleteExpired(now: Date): Promise<number> {
 /**
  * Cancellation before completion must remove the discount: void any unvoided
  * credit rows for that booking instead of deleting them (audit trail stays).
+ * This is separate from completion's atomic cap guard.
  */
 export async function voidCreditsForBooking(bookingId: string): Promise<number> {
   const { data, error } = await getSupabaseAdminClient()
@@ -149,5 +96,5 @@ export async function voidCreditsForBooking(bookingId: string): Promise<number> 
     .eq("voided", false)
     .select();
   fail(error, "The booking's credits could not be voided");
-  return rows<ReferralCredit>(data).length;
+  return ((data ?? []) as unknown[]).length;
 }

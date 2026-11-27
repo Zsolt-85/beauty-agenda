@@ -3,6 +3,7 @@ import type { Booking, Client, ReferralCredit } from "../src/lib/db/types";
 
 const NOW = new Date("2026-12-01T12:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 interface Store {
   bookings: Booking[];
@@ -10,99 +11,185 @@ interface Store {
   credits: ReferralCredit[];
 }
 
-interface FakeState {
-  table: string;
-  operation: "select" | "update" | "insert";
-  filters: Array<[string, unknown]>;
-  patch?: Record<string, unknown>;
-  row?: Record<string, unknown>;
-  single?: boolean;
-  updates: Array<{ table: string; patch: Record<string, unknown> }>;
+interface RpcResult {
+  booking_id: string;
+  status: string;
+  completed_at: string | null;
+  credit_posted: boolean;
+  completed_now: boolean;
+  reason: string;
 }
 
-const harness = vi.hoisted(() => ({ client: null as unknown, updates: [] as FakeUpdate[] }));
-type FakeUpdate = { table: string; patch: Record<string, unknown> };
+const harness = vi.hoisted(() => ({
+  client: null as unknown,
+  failNext: false,
+  rpcCalls: 0,
+}));
 
 vi.mock("../src/lib/supabase/server", () => ({
   getSupabaseAdminClient: () => harness.client,
 }));
 
-function matches(row: Record<string, unknown>, filters: Array<[string, unknown]>): boolean {
-  return filters.every(
-    ([key, value]) => row[key] === value || String(row[key]) === String(value),
-  );
+function monthsBefore(instantMs: number, months: number): number {
+  const date = new Date(instantMs);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() - months);
+  const lastDay = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return date.getTime();
 }
 
-const TABLE_TO_STORE: Record<string, keyof Store> = {
-  bookings: "bookings",
-  clients: "clients",
-  referral_credits: "credits",
-};
+/**
+ * In-memory mirror of migration 0003's complete_booking function. It stages
+ * every mutation and only applies them on success, so an injected failure
+ * leaves the booking confirmed — exactly like a rolled-back SQL transaction.
+ */
+function completeRpc(store: Store, args: Record<string, unknown>): RpcResult[] {
+  const id = String(args.p_booking_id);
+  const completedAt = String(args.p_completed_at);
+  const booking = store.bookings.find((row) => row.id === id);
+  if (!booking) {
+    return [
+      {
+        booking_id: id,
+        status: "missing",
+        completed_at: null,
+        credit_posted: false,
+        completed_now: false,
+        reason: "booking not found",
+      },
+    ];
+  }
+  if (booking.status !== "confirmed") {
+    return [
+      {
+        booking_id: id,
+        status: booking.status,
+        completed_at: booking.completed_at,
+        credit_posted: false,
+        completed_now: false,
+        reason: "not confirmed",
+      },
+    ];
+  }
+
+  const completedMs = Date.parse(completedAt);
+  const clientRow = store.clients.find((row) => row.id === booking.client_id);
+  let credit: ReferralCredit | null = null;
+  if (
+    clientRow?.origin_profile_id &&
+    booking.profile_id !== clientRow.origin_profile_id &&
+    clientRow.attributed_at
+  ) {
+    const attributedMs = Date.parse(clientRow.attributed_at);
+    const eligible =
+      attributedMs <= completedMs && completedMs <= attributedMs + 30 * DAY;
+    const cutoff = monthsBefore(completedMs, 12);
+    const alreadyCredited = store.credits.some(
+      (row) =>
+        row.client_id === clientRow.id &&
+        row.origin_profile_id === clientRow.origin_profile_id &&
+        !row.voided &&
+        Date.parse(row.created_at) >= cutoff &&
+        Date.parse(row.created_at) <= completedMs,
+    );
+    if (eligible && !alreadyCredited) {
+      credit = {
+        id: `credit-${store.credits.length + 1}`,
+        client_id: clientRow.id,
+        origin_profile_id: clientRow.origin_profile_id,
+        booked_profile_id: booking.profile_id,
+        booking_id: booking.id,
+        amount_usd: 5,
+        created_at: completedAt,
+        voided: false,
+      };
+    }
+  }
+
+  // Failure happens after the claim is staged but before anything is applied.
+  if (harness.failNext) {
+    harness.failNext = false;
+    throw new Error("injected post-claim failure");
+  }
+
+  booking.status = "completed";
+  booking.completed_at = completedAt;
+  if (credit) store.credits.push(credit);
+  return [
+    {
+      booking_id: id,
+      status: "completed",
+      completed_at: completedAt,
+      credit_posted: credit !== null,
+      completed_now: true,
+      reason: credit ? "credit posted" : "no credit",
+    },
+  ];
+}
 
 function makeClient(store: Store) {
   function from(table: string) {
-    const state: FakeState = {
-      table,
-      operation: "select",
-      filters: [],
-      updates: harness.updates,
-    };
-
-    function execute(): Promise<{ data: unknown; error: { message: string } | null }> {
-      const rows = store[TABLE_TO_STORE[table]] as unknown as Record<string, unknown>[];
-      if (state.operation === "insert") {
-        const row = {
-          id: `${table}-${rows.length + 1}`,
-          created_at: NOW.toISOString(),
-          ...(state.row ?? {}),
-        };
-        rows.push(row);
-        return Promise.resolve({ data: [row], error: null });
-      }
-      const found = rows.filter((row) => matches(row, state.filters));
-      if (state.operation === "update") {
-        for (const row of found) Object.assign(row, state.patch ?? {});
-        harness.updates.push({ table, patch: state.patch ?? {} });
-        return Promise.resolve({ data: found, error: null });
-      }
-      if (state.single) {
-        return Promise.resolve({
-          data: found[0] ?? null,
-          error: found.length ? null : { message: "no rows" },
-        });
-      }
-      return Promise.resolve({ data: found, error: null });
-    }
-
+    const filters: Array<[string, unknown]> = [];
+    let patch: Record<string, unknown> = {};
     const builder = {
       select: () => builder,
       eq: (key: string, value: unknown) => {
-        state.filters.push([key, value]);
+        filters.push([key, value]);
         return builder;
       },
-      single: () => {
-        state.single = true;
-        return execute();
-      },
-      update: (patch: Record<string, unknown>) => {
-        state.operation = "update";
-        state.patch = patch;
-        return builder;
-      },
-      insert: (row: Record<string, unknown>) => {
-        state.operation = "insert";
-        state.row = row;
+      update: (value: Record<string, unknown>) => {
+        patch = value;
         return builder;
       },
       then: (
-        resolve: (value: { data: unknown; error: { message: string } | null }) => unknown,
+        resolve: (value: { data: unknown; error: null }) => unknown,
         reject?: (reason: unknown) => unknown,
-      ) => execute().then(resolve, reject),
+      ) => {
+        if (table === "bookings" && Object.keys(patch).length === 0) {
+          const bookings = store.bookings.filter((row) =>
+            filters.every(
+              ([key, value]) =>
+                (row as unknown as Record<string, unknown>)[key] === value ||
+                String((row as unknown as Record<string, unknown>)[key]) === String(value),
+            ),
+          );
+          return Promise.resolve({ data: bookings, error: null }).then(resolve, reject);
+        }
+        if (table !== "referral_credits") {
+          return Promise.reject(new Error(`unexpected table ${table}`)).then(resolve, reject);
+        }
+        const rows = store.credits.filter((row) =>
+          filters.every(
+            ([key, value]) =>
+              (row as unknown as Record<string, unknown>)[key] === value ||
+              String((row as unknown as Record<string, unknown>)[key]) === String(value),
+          ),
+        );
+        for (const row of rows) Object.assign(row, patch);
+        return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
+      },
     };
     return builder;
   }
 
-  return { from };
+  return {
+    from,
+    rpc: (name: string, args: Record<string, unknown>) => {
+      if (name !== "complete_booking") {
+        return Promise.reject(new Error(`unexpected rpc ${name}`));
+      }
+      harness.rpcCalls += 1;
+      try {
+        return Promise.resolve({ data: completeRpc(store, args), error: null });
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+  };
 }
 
 function booking(overrides: Partial<Booking> = {}): Booking {
@@ -127,8 +214,8 @@ function client(overrides: Partial<Client> = {}): Client {
     email: null,
     locale: "en",
     origin_profile_id: "maya-profile",
-    attributed_at: new Date(NOW.getTime() - 24 * HOUR).toISOString(),
-    created_at: new Date(NOW.getTime() - 24 * HOUR).toISOString(),
+    attributed_at: new Date(NOW.getTime() - DAY).toISOString(),
+    created_at: new Date(NOW.getTime() - DAY).toISOString(),
     ...overrides,
   };
 }
@@ -155,12 +242,13 @@ let store: Store;
 
 beforeEach(() => {
   store = { bookings: [], clients: [], credits: [] };
-  harness.updates = [];
+  harness.failNext = false;
+  harness.rpcCalls = 0;
   harness.client = makeClient(store);
 });
 
 describe("completeBooking", () => {
-  it("marks a confirmed booking completed at the given time and posts one $5 credit", async () => {
+  it("completes the booking at the given time and posts one $5 credit atomically", async () => {
     const { completeBooking } = await importCompletion();
     store.clients.push(client());
     store.bookings.push(booking());
@@ -188,8 +276,6 @@ describe("completeBooking", () => {
     await completeBooking("booking-1", NOW);
     await completeBooking("booking-1", new Date(NOW.getTime() + HOUR));
 
-    // The second call may issue another conditional UPDATE, but it must not
-    // change the stamp or post a second ledger row.
     expect(store.bookings[0].completed_at).toBe(NOW.toISOString());
     expect(store.credits).toHaveLength(1);
   });
@@ -217,6 +303,42 @@ describe("completeBooking", () => {
     await completeBooking("booking-1", NOW);
 
     expect(store.credits).toHaveLength(2);
+  });
+
+  it("leaves the claim uncommitted on failure so a retry posts the credit", async () => {
+    const { completeBooking } = await importCompletion();
+    store.clients.push(client());
+    store.bookings.push(booking());
+    harness.failNext = true;
+
+    await expect(completeBooking("booking-1", NOW)).rejects.toThrow(
+      /injected post-claim failure/,
+    );
+    expect(store.bookings[0].status).toBe("confirmed");
+    expect(store.credits).toHaveLength(0);
+
+    await completeBooking("booking-1", NOW);
+
+    expect(store.bookings[0].status).toBe("completed");
+    expect(store.credits).toHaveLength(1);
+    expect(store.credits[0].amount_usd).toBe(5);
+  });
+
+  it("posts at most one credit for concurrent completions of the same client/origin", async () => {
+    const { completeBooking } = await importCompletion();
+    store.clients.push(client());
+    store.bookings.push(
+      booking({ id: "booking-1" }),
+      booking({ id: "booking-2", start_at: new Date(NOW.getTime() - 3 * HOUR).toISOString() }),
+    );
+
+    await Promise.all([
+      completeBooking("booking-1", NOW),
+      completeBooking("booking-2", NOW),
+    ]);
+
+    expect(store.bookings.every((row) => row.status === "completed")).toBe(true);
+    expect(store.credits).toHaveLength(1);
   });
 });
 

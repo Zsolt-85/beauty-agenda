@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
+import { BUSINESS } from "../src/lib/config";
 
 const MIGRATION_PATH = fileURLToPath(
   new URL("../supabase/migrations/0001_init.sql", import.meta.url),
@@ -80,5 +81,44 @@ describe("0001_init.sql", () => {
       /foreign key \(profile_id, service_id\) references public\.services \(profile_id, id\)/,
     );
     expect(sql).toMatch(/unique \(profile_id, id\)/);
+  });
+});
+
+describe("0003_complete_booking.sql", () => {
+  const PATH = fileURLToPath(
+    new URL("../supabase/migrations/0003_complete_booking.sql", import.meta.url),
+  );
+  const sql = readFileSync(PATH, "utf8")
+    .replace(/--[^\n]*/g, " ")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+
+  it("claims and completes the booking inside the same function that posts the credit", () => {
+    expect(sql).toMatch(
+      /create or replace function public\.complete_booking\(/,
+    );
+    expect(sql).toMatch(/for update/);
+    expect(sql).toMatch(/status = 'completed'/);
+    expect(sql).toMatch(/insert into public\.referral_credits/);
+    expect(sql).toMatch(/revoke all on function public\.complete_booking/);
+  });
+
+  it("serialises the cap check per (client, origin) with a transaction-scoped lock", () => {
+    expect(sql).toMatch(/pg_advisory_xact_lock/);
+    expect(sql).toMatch(/not c\.voided/);
+    expect(sql).toMatch(/c\.created_at >= p_completed_at - interval '12 months'/);
+    expect(sql).toMatch(/hashtext\(v_booking\.client_id::text \|\| ':' \|\| v_client\.origin_profile_id::text\)/);
+    // No retry marker: a failed call must roll back entirely instead.
+    expect(sql).not.toMatch(/pending_credit/);
+  });
+
+  it("mirrors the TypeScript BUSINESS constants used by creditEligibility", () => {
+    expect(BUSINESS.creditUsd).toBe(5);
+    expect(BUSINESS.attributionDays).toBe(30);
+    expect(BUSINESS.creditPairMonths).toBe(12);
+    expect(BUSINESS.completionHours).toBe(24);
+    expect(sql).toContain("5.00");
+    expect(sql).toContain("interval '30 days'");
+    expect(sql).toContain("interval '12 months'");
   });
 });
