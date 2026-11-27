@@ -320,7 +320,7 @@ test("a signed token reschedules a booking without leaving two active rows", asy
   );
 });
 
-test("a service whose duration differs from the rule slot books the generated slot's end", async ({
+test("a legacy service whose duration differs from the rule slot still books the generated slot's end", async ({
   page,
   request,
 }) => {
@@ -332,12 +332,14 @@ test("a service whose duration differs from the rule slot books the generated sl
   // 30-minute display duration on a 60-minute slot grid: the booking interval
   // must come from the generated slot, not from service.duration_min.
   const durationMin = Math.max(1, rule!.slot_minutes - 30);
-  const name = `Short ${durationMin} min massage`;
+  const name = `Legacy ${durationMin} min massage`;
   let serviceId = state.services.find(
     (row) => row.profile_id === profile.id && row.name === name,
   )?.id;
   if (!serviceId) {
-    const added = await request.post("/api/admin", {
+    // Admin writes now enforce duration_min = slot_minutes, so this legacy
+    // mismatch must be seeded through the service-role fixture instead.
+    const rejected = await request.post("/api/admin", {
       headers: adminHeaders,
       data: {
         action: "addService",
@@ -348,8 +350,17 @@ test("a service whose duration differs from the rule slot books the generated sl
         priceDisplay: "90 lei",
       },
     });
-    expect(added.status()).toBe(201);
-    serviceId = ((await added.json()) as { id: string }).id;
+    expect(rejected.status()).toBe(422);
+    serviceId = (
+      await restInsert(request, "services", {
+        profile_id: profile.id,
+        name,
+        description: "Display-only duration mismatch fixture.",
+        duration_min: durationMin,
+        price_display: "90 lei",
+        active: true,
+      })
+    ).id;
   }
   expect(serviceId, "fixture service was not created").toBeTruthy();
 

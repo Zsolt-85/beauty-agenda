@@ -21,6 +21,7 @@ import {
   addService,
   approveProfile,
   getAdminState,
+  markBookingComplete,
   pauseProfile,
   registerProvider,
   removeComplementaryService,
@@ -95,6 +96,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       case "activate":
         requireAdmin(request);
         return NextResponse.json(await activateProfile(profileIdOf(body)));
+
+      case "complete":
+        requireAdmin(request);
+        if (typeof body.bookingId !== "string" || !body.bookingId.trim()) {
+          throw new RouteError("Booking ID is required");
+        }
+        return NextResponse.json(await markBookingComplete(body.bookingId.trim()));
 
       case "addService":
         requireAdmin(request);

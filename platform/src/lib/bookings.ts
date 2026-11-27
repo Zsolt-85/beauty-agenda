@@ -9,6 +9,7 @@
  */
 
 import { RouteError } from "@/lib/admin";
+import { voidCreditsForBooking } from "@/lib/completion";
 import {
   BUSINESS_TIME_ZONE,
   generateSlots,
@@ -344,24 +345,40 @@ async function ownedBooking(bookingId: string, clientId: string): Promise<Bookin
   return booking;
 }
 
-/** PATCH cancel: the row stays in place for audit and frees its slot. */
+/**
+ * PATCH cancel: the row stays in place for audit and frees its slot. Any
+ * referral credit attached to it is voided (never deleted) so the admin
+ * metrics stop counting a discount for a booking that never happened.
+ */
 export async function cancelBooking(bookingId: string, token: unknown): Promise<Booking> {
   const claims = claimsFor(token);
   const booking = await ownedBooking(bookingId, claims.clientId);
-  if (booking.status === "cancelled") return booking;
   if (booking.status === "completed") {
     throw new RouteError("A completed booking cannot be cancelled", 409);
   }
 
-  const { data, error } = await getSupabaseAdminClient()
-    .from("bookings")
-    .update({ status: "cancelled" })
-    .eq("id", bookingId)
-    .eq("client_id", claims.clientId)
-    .select("*")
-    .single();
-  if (error) throw new RouteError(error.message, 502);
-  return data as Booking;
+  let cancelled = booking;
+  if (booking.status !== "cancelled") {
+    const { data, error } = await getSupabaseAdminClient()
+      .from("bookings")
+      .update({ status: "cancelled" })
+      .eq("id", bookingId)
+      .eq("client_id", claims.clientId)
+      .select("*")
+      .single();
+    if (error) throw new RouteError(error.message, 502);
+    cancelled = data as Booking;
+  }
+
+  try {
+    await voidCreditsForBooking(bookingId);
+  } catch (error) {
+    throw new RouteError(
+      error instanceof Error ? error.message : "The booking's credits could not be voided",
+      502,
+    );
+  }
+  return cancelled;
 }
 
 /** PATCH reschedule: old row is cancelled and the new one inserted atomically. */
@@ -405,6 +422,9 @@ export async function rescheduleBooking(
   });
   if (error) throw rpcError(error);
   const ids = rowIds(data);
+
+  // The RPC cancels the old row atomically; its credit must not survive.
+  await voidCreditsForBooking(booking.id);
 
   return resultFor(
     ids.client_id,

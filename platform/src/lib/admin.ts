@@ -12,8 +12,13 @@
 
 import { randomUUID } from "node:crypto";
 import { BUSINESS } from "@/lib/config";
+import { completeBooking } from "@/lib/completion";
+import { crossBookingRate } from "@/lib/credit";
 import type {
+  Booking,
   ComplementaryService,
+  Profile,
+  ReferralCredit,
   RegisterProviderInput,
 } from "@/lib/db/types";
 import { normalizePhone } from "@/lib/phone";
@@ -141,6 +146,77 @@ async function requireActiveProfile(id: string): Promise<void> {
   }
 }
 
+/** Minimal pilot metrics: no money, invoices or provider rankings. */
+export interface AdminMetrics {
+  /** Publicly listed (approved, not paused) providers. */
+  providersLive: number;
+  /** Distinct clients with at least one non-cancelled booking. */
+  activeClients: number;
+  /** Non-cancelled bookings; cancelled rows remain in the audit trail. */
+  bookings: number;
+  /** Clients with bookings at two or more distinct completed providers. */
+  crossBookings: number;
+  /** crossBookings / clients with at least one completed booking (0 when none). */
+  crossBookingRate: number;
+  /** Active (non-voided) $5 discount ledger rows. */
+  credits: number;
+  /** Voided ledger rows, kept for audit. */
+  creditsVoided: number;
+}
+
+export function computeAdminMetrics(input: {
+  profiles: Profile[];
+  bookings: Booking[];
+  credits: ReferralCredit[];
+}): AdminMetrics {
+  const liveBookings = input.bookings.filter((row) => row.status !== "cancelled");
+  const activeClientIds = new Set(liveBookings.map((row) => row.client_id));
+
+  // Only completed bookings count, and only their providers are distinct
+  // providers. A confirmed or cancelled booking cannot make a cross-booker.
+  const providersByClient = new Map<string, Set<string>>();
+  for (const row of input.bookings) {
+    if (row.status !== "completed") continue;
+    const providers = providersByClient.get(row.client_id) ?? new Set<string>();
+    providers.add(row.profile_id);
+    providersByClient.set(row.client_id, providers);
+  }
+  const crossBookingClients = [...providersByClient.entries()].filter(
+    ([, providers]) => providers.size >= 2,
+  );
+
+  return {
+    providersLive: input.profiles.filter((row) => row.status === "active").length,
+    activeClients: activeClientIds.size,
+    bookings: liveBookings.length,
+    crossBookings: crossBookingClients.length,
+    crossBookingRate: crossBookingRate(
+      [...providersByClient].map(([id, providers]) => ({
+        id,
+        providerIds: [...providers],
+      })),
+    ),
+    credits: input.credits.filter((row) => !row.voided).length,
+    creditsVoided: input.credits.filter((row) => row.voided).length,
+  };
+}
+
+/** Provider "mark completed" is authorized by ADMIN_SECRET in the route. */
+export async function markBookingComplete(
+  bookingId: string,
+  now: Date = new Date(),
+): Promise<{ bookingId: string; status: string }> {
+  const id = requiredText(bookingId, "Booking ID");
+  await completeBooking(id, now);
+  const { data, error } = await getSupabaseAdminClient()
+    .from("bookings")
+    .select("status")
+    .eq("id", id)
+    .single();
+  if (error) throw new RouteError(error.message, 502);
+  return { bookingId: id, status: (data as { status: string }).status };
+}
+
 /** Everything the console needs; callable only after the route checks ADMIN_SECRET. */
 export async function getAdminState() {
   const supabase = getSupabaseAdminClient();
@@ -151,6 +227,8 @@ export async function getAdminState() {
     availabilityRules,
     availabilityExceptions,
     complementaryServices,
+    bookings,
+    referralCredits,
   ] = await Promise.all([
     supabase.from("profiles").select("*").order("created_at", { ascending: true }),
     supabase.from("admin_actions").select("*").order("created_at", { ascending: true }),
@@ -158,6 +236,8 @@ export async function getAdminState() {
     supabase.from("availability_rules").select("*"),
     supabase.from("availability_exceptions").select("*"),
     supabase.from("complementary_services").select("*"),
+    supabase.from("bookings").select("*"),
+    supabase.from("referral_credits").select("*"),
   ]);
   for (const result of [
     profiles,
@@ -166,17 +246,28 @@ export async function getAdminState() {
     availabilityRules,
     availabilityExceptions,
     complementaryServices,
+    bookings,
+    referralCredits,
   ]) {
     if (result.error) throw new RouteError(result.error.message, 502);
   }
 
+  const typedBookings = (bookings.data ?? []) as Booking[];
+  const typedCredits = (referralCredits.data ?? []) as ReferralCredit[];
+
   return {
-    profiles: profiles.data ?? [],
+    profiles: (profiles.data ?? []) as Profile[],
     adminActions: adminActions.data ?? [],
     services: services.data ?? [],
     availabilityRules: availabilityRules.data ?? [],
     availabilityExceptions: availabilityExceptions.data ?? [],
     complementaryServices: (complementaryServices.data ?? []) as ComplementaryService[],
+    bookings: typedBookings,
+    metrics: computeAdminMetrics({
+      profiles: (profiles.data ?? []) as Profile[],
+      bookings: typedBookings,
+      credits: typedCredits,
+    }),
   };
 }
 
@@ -250,19 +341,48 @@ export async function pauseProfile(id: string): Promise<Record<string, unknown>>
   return setStatus(id, "paused", false, "pause");
 }
 
-/** Re-listing a paused provider starts a fresh public trial window as well. */
+/**
+ * Re-listing a paused provider restores visibility but does NOT restart the
+ * 30-day trial: only approval stamps that window (Task 4 ruling).
+ */
 export async function activateProfile(id: string): Promise<Record<string, unknown>> {
-  return setStatus(id, "active", true, "activate");
+  return setStatus(id, "active", false, "activate");
 }
 
 export async function addService(body: Record<string, unknown>) {
   const profileId = requiredText(body.profileId, "Profile ID");
   await requireActiveProfile(profileId);
+  const durationMin = positiveInt(body.durationMin, "Duration (minutes)");
+  const { data: ruleRows, error: ruleError } = await getSupabaseAdminClient()
+    .from("availability_rules")
+    .select("slot_minutes")
+    .eq("profile_id", profileId);
+  if (ruleError) throw new RouteError(ruleError.message, 502);
+  const slotLengths = [
+    ...new Set((ruleRows ?? []).map((row) => (row as { slot_minutes: number }).slot_minutes)),
+  ];
+  if (slotLengths.length > 1) {
+    throw new RouteError(
+      "This provider has conflicting availability slot lengths; fix those first",
+      409,
+    );
+  }
+  // A booking always covers the generated slot, so a different displayed
+  // duration would silently mislead the client (Task 6 ruling). With no rules
+  // yet there is no length to compare; addAvailabilityRule enforces the
+  // reverse direction when the grid is created.
+  if (slotLengths.length === 1 && slotLengths[0] !== durationMin) {
+    throw new RouteError(
+      `Duration must equal the availability slot length (${slotLengths[0]} minutes)`,
+      422,
+    );
+  }
+
   const row = await insertRow("services", {
     profile_id: profileId,
     name: requiredText(body.name, "Service name"),
     description: optionalText(body.description, "Description"),
-    duration_min: positiveInt(body.durationMin, "Duration (minutes)"),
+    duration_min: durationMin,
     price_display: requiredText(body.priceDisplay, "Price (display only)"),
     active: true,
   });
@@ -276,12 +396,30 @@ export async function addAvailabilityRule(body: Record<string, unknown>) {
   const start = timeOfDay(body.startTime, "Start time");
   const end = timeOfDay(body.endTime, "End time");
   if (start >= end) throw new RouteError("Start time must be before end time");
+  const slotMinutes = positiveInt(body.slotMinutes, "Slot minutes");
+
+  // Mirror of addService: existing services must keep matching the slot grid.
+  const { data: serviceRows, error: serviceError } = await getSupabaseAdminClient()
+    .from("services")
+    .select("duration_min")
+    .eq("profile_id", profileId);
+  if (serviceError) throw new RouteError(serviceError.message, 502);
+  const durations = [
+    ...new Set((serviceRows ?? []).map((row) => (row as { duration_min: number }).duration_min)),
+  ];
+  if (durations.length > 0 && (durations.length > 1 || durations[0] !== slotMinutes)) {
+    throw new RouteError(
+      "Slot minutes must equal the duration of this provider's services",
+      422,
+    );
+  }
+
   const row = await insertRow("availability_rules", {
     profile_id: profileId,
     weekday: weekday(body.weekday),
     start_time: start,
     end_time: end,
-    slot_minutes: positiveInt(body.slotMinutes, "Slot minutes"),
+    slot_minutes: slotMinutes,
   });
   await recordAdminAction("add_availability_rule", profileId);
   return row;

@@ -369,7 +369,7 @@ async function handleRpc(req, res, url) {
       email: p.p_email ?? null,
       locale: p.p_locale ?? "ro",
       origin_profile_id: p.p_origin_profile_id ?? null,
-      attributed_at: null,
+      attributed_at: p.p_origin_profile_id ? new Date().toISOString() : null,
     };
     table("clients").push(client);
   }

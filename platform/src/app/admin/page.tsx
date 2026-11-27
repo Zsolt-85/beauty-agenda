@@ -1,14 +1,17 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import type { AdminMetrics } from "@/lib/admin";
 import type {
   AdminAction,
   AvailabilityException,
   AvailabilityRule,
+  Booking,
   ComplementaryService,
   Profile,
   Service,
 } from "@/lib/db/types";
+import MetricsPanel from "./metrics";
 
 interface AdminPayload {
   profiles: Profile[];
@@ -17,6 +20,8 @@ interface AdminPayload {
   availabilityRules: AvailabilityRule[];
   availabilityExceptions: AvailabilityException[];
   complementaryServices: ComplementaryService[];
+  bookings: Booking[];
+  metrics: AdminMetrics;
 }
 
 const COMPLEMENTARY_CATEGORIES = [
@@ -108,6 +113,9 @@ export default function AdminPage() {
       ...(data?.profiles ?? []).map((profile) => profile.category),
     ]),
   ].sort();
+  const providerNames = new Map(
+    (data?.profiles ?? []).map((profile) => [profile.id, profile.business_name]),
+  );
 
   return (
     <main>
@@ -133,6 +141,8 @@ export default function AdminPage() {
 
       {data && (
         <>
+          <MetricsPanel metrics={data.metrics} />
+
           <section>
             <h2>Profiles</h2>
             <table>
@@ -181,6 +191,43 @@ export default function AdminPage() {
                       >
                         Activate
                       </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          <section>
+            <h2>Bookings</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>Client</th>
+                  <th>Provider</th>
+                  <th>Starts</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.bookings.map((booking) => (
+                  <tr key={booking.id}>
+                    <td>{booking.client_id}</td>
+                    <td>{providerNames.get(booking.profile_id) ?? booking.profile_id}</td>
+                    <td>{booking.start_at}</td>
+                    <td>{booking.status}</td>
+                    <td>
+                      {booking.status === "confirmed" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void post({ action: "complete", bookingId: booking.id })
+                          }
+                        >
+                          Mark completed
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

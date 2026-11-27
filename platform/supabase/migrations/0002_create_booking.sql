@@ -50,8 +50,13 @@ begin
   -- Phone is the canonical client key. A booking request may create a client,
   -- but must never edit one: email, locale and origin_profile_id of an existing
   -- client are untouched (phone ownership is not verified in v1).
-  insert into public.clients (phone_e164, email, locale, origin_profile_id)
-  values (p_phone_e164, p_email, coalesce(p_locale, 'ro'), p_origin_profile_id)
+  -- attribution is stamped only when a new client first arrives through a
+  -- provider. creditEligibility needs it to enforce the 30-day window.
+  insert into public.clients
+    (phone_e164, email, locale, origin_profile_id, attributed_at)
+  values
+    (p_phone_e164, p_email, coalesce(p_locale, 'ro'), p_origin_profile_id,
+     case when p_origin_profile_id is null then null else now() end)
   on conflict (phone_e164) do nothing
   returning id into v_client_id;
 
