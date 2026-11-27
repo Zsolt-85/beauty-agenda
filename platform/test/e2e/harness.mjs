@@ -360,6 +360,8 @@ async function handleRpc(req, res, url) {
     return;
   }
   if (!client) {
+    // Insert-only upsert: an existing client's email, locale and attribution
+    // are never changed by a booking request (mirrors 0002_create_booking.sql).
     client = {
       id: randomUUID(),
       created_at: new Date().toISOString(),
@@ -370,9 +372,6 @@ async function handleRpc(req, res, url) {
       attributed_at: null,
     };
     table("clients").push(client);
-  } else {
-    client.email = client.email ?? p.p_email ?? null;
-    client.locale = p.p_locale ?? client.locale;
   }
 
   if (old) old.status = "cancelled";

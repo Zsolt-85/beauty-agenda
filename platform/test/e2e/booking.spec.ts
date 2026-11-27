@@ -16,6 +16,11 @@ interface AdminRow {
 interface AdminPayload {
   profiles: AdminRow[];
   services: Array<{ id: string; profile_id: string; name: string; duration_min: number }>;
+  availabilityRules: Array<{
+    profile_id: string;
+    weekday: number;
+    slot_minutes: number;
+  }>;
 }
 
 interface BookingRow {
@@ -24,7 +29,16 @@ interface BookingRow {
   profile_id: string;
   service_id: string;
   start_at: string;
+  end_at: string;
   status: "confirmed" | "completed" | "cancelled";
+}
+
+interface ClientRow {
+  id: string;
+  phone_e164: string;
+  email: string | null;
+  locale: string;
+  origin_profile_id: string | null;
 }
 
 interface BookingResponse {
@@ -47,6 +61,19 @@ async function restRows<T>(request: APIRequestContext, table: string): Promise<T
   });
   expect(response.status(), `fixture read of ${table}`).toBe(200);
   return (await response.json()) as T[];
+}
+
+async function restInsert(
+  request: APIRequestContext,
+  table: string,
+  row: Record<string, unknown>,
+): Promise<{ id: string }> {
+  const response = await request.post(`${REST_BASE}/rest/v1/${table}`, {
+    headers: { apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}` },
+    data: row,
+  });
+  expect(response.status(), `fixture insert into ${table}`).toBe(201);
+  return ((await response.json()) as Array<{ id: string }>)[0];
 }
 
 function maya(state: AdminPayload): AdminRow {
@@ -291,4 +318,106 @@ test("a signed token reschedules a booking without leaving two active rows", asy
   expect(rows.find((booking) => booking.id === payload.bookingId)!.status).toBe(
     "confirmed",
   );
+});
+
+test("a service whose duration differs from the rule slot books the generated slot's end", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const rule = state.availabilityRules.find((row) => row.profile_id === profile.id);
+  expect(rule, "Maya's seeded availability rule is missing").toBeDefined();
+
+  // 30-minute display duration on a 60-minute slot grid: the booking interval
+  // must come from the generated slot, not from service.duration_min.
+  const durationMin = Math.max(1, rule!.slot_minutes - 30);
+  const name = `Short ${durationMin} min massage`;
+  let serviceId = state.services.find(
+    (row) => row.profile_id === profile.id && row.name === name,
+  )?.id;
+  if (!serviceId) {
+    const added = await request.post("/api/admin", {
+      headers: adminHeaders,
+      data: {
+        action: "addService",
+        profileId: profile.id,
+        name,
+        description: "Display-only duration mismatch fixture.",
+        durationMin,
+        priceDisplay: "90 lei",
+      },
+    });
+    expect(added.status()).toBe(201);
+    serviceId = ((await added.json()) as { id: string }).id;
+  }
+  expect(serviceId, "fixture service was not created").toBeTruthy();
+
+  const startAt = await freeSlot(request, page, profile.id);
+  const created = await postBooking(
+    request,
+    bookingBody(profile.id, serviceId!, startAt),
+  );
+  const body = (await created.json()) as BookingResponse & { error?: string };
+  expect(created.status(), JSON.stringify(body)).toBe(201);
+
+  const row = (await restRows<BookingRow>(request, "bookings")).find(
+    (booking) => booking.id === body.bookingId,
+  );
+  expect(row, "the booking row must exist").toBeDefined();
+  expect(row!.end_at).toBe(
+    new Date(Date.parse(startAt) + rule!.slot_minutes * 60_000).toISOString(),
+  );
+  expect(row!.end_at).not.toBe(
+    new Date(Date.parse(startAt) + durationMin * 60_000).toISOString(),
+  );
+});
+
+test("an existing client's email and locale are unchanged by a booking request", async ({
+  page,
+  request,
+}) => {
+  const phoneE164 = "+40799999002";
+  const before = await restRows<ClientRow>(request, "clients");
+  let client = before.find((row) => row.phone_e164 === phoneE164);
+  if (!client) {
+    const inserted = await restInsert(request, "clients", {
+      phone_e164: phoneE164,
+      email: "original@example.com",
+      locale: "ro",
+      origin_profile_id: null,
+      attributed_at: null,
+    });
+    client = (await restRows<ClientRow>(request, "clients")).find(
+      (row) => row.id === inserted.id,
+    );
+  }
+  expect(client, "fixture client was not created").toBeDefined();
+
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+  const response = await postBooking(
+    request,
+    {
+      ...bookingBody(
+        profile.id,
+        service.id,
+        startAt,
+        "0799 999 002",
+        "replacement@example.com",
+      ),
+      locale: "hu",
+    },
+  );
+  const body = (await response.json()) as BookingResponse & { error?: string };
+  expect(response.status(), JSON.stringify(body)).toBe(201);
+
+  const after = (await restRows<ClientRow>(request, "clients")).find(
+    (row) => row.id === client!.id,
+  );
+  expect(after!.email).toBe("original@example.com");
+  expect(after!.locale).toBe("ro");
+  expect(after!.origin_profile_id).toBe(client!.origin_profile_id);
 });

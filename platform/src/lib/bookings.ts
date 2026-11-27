@@ -163,24 +163,27 @@ export async function loadBookingPreview(
   );
 }
 
+/**
+ * Resolve a requested start to exactly one generated slot.
+ *
+ * The slot's own end (from `availability_rules.slot_minutes`) is the booking
+ * interval. `services.duration_min` is display-only metadata in v1: a longer
+ * service does not merge several grid slots and a shorter one does not shrink
+ * the held interval. Task 8 enforces equality at admin write time, but booking
+ * must not depend on that invariant being true for legacy rows.
+ */
 async function requireBookableSlot(
   profileId: string,
-  service: Service,
   startAt: string,
   replaceBookingId?: string,
 ): Promise<Slot> {
   const parsed = Date.parse(startAt);
   if (Number.isNaN(parsed)) throw new RouteError("Invalid start time", 422);
+  const slotStart = new Date(parsed).toISOString();
 
-  const slot: Slot = {
-    start: new Date(parsed).toISOString(),
-    end: new Date(parsed + service.duration_min * 60_000).toISOString(),
-  };
   const { rules, exceptions, bookings } = await slotContext(profileId);
-  const candidates = generateSlots(rules, exceptions, new Date(slot.start), 1, new Date());
-  const generated = candidates.find(
-    (candidate) => candidate.start === slot.start && candidate.end === slot.end,
-  );
+  const candidates = generateSlots(rules, exceptions, new Date(slotStart), 1, new Date());
+  const generated = candidates.find((candidate) => candidate.start === slotStart);
   if (!generated) throw new RouteError(UNAVAILABLE, 409);
 
   const others = replaceBookingId
@@ -200,6 +203,8 @@ function resultFor(
   locale: Locale,
   siteOrigin: string,
 ): BookingResult {
+  // 30 days, unchanged. The token identifies a phone-derived client, not a
+  // verified person — see the accepted v1 impersonation risk on createBooking.
   const expiresAt = new Date(Date.now() + LINK_TTL_MS);
   const token = signClientToken(clientId, "bookings", expiresAt);
   const signedLink = `${siteOriginOf(siteOrigin)}/my?token=${encodeURIComponent(token)}`;
@@ -248,7 +253,17 @@ function rpcError(error: { code?: string; message: string }): RouteError {
   return new RouteError(error.message, 502);
 }
 
-/** POST /api/bookings: validate in the route, write in one DB transaction. */
+/**
+ * POST /api/bookings: validate in the route, write in one DB transaction.
+ *
+ * KNOWN v1 RISK — accepted deliberately for the local pilot: phone ownership
+ * is not verified, so anyone who knows a client's phone can book under that
+ * identity and receive a `bookings` token that manages all of that client's
+ * bookings. v2 MUST verify phone ownership with a one-time code before issuing
+ * manage-all tokens. We do not redesign token scope, add email/SMS, or shorten
+ * the 30-day expiry in this round; we do ensure a booking never overwrites an
+ * existing client's email, locale or attribution.
+ */
 export async function createBooking(
   body: Record<string, unknown>,
   siteOrigin: string,
@@ -266,10 +281,12 @@ export async function createBooking(
   const locale = localeOf(body.locale);
 
   const profile = await activeProfile(profileId);
-  const service = await activeService(serviceId, profileId);
-  const slot = await requireBookableSlot(profileId, service, startAt);
+  await activeService(serviceId, profileId);
+  const slot = await requireBookableSlot(profileId, startAt);
 
-  // Attribution belongs to the provider who first brought this phone number.
+  // Phone is the canonical identity. Only a *new* client gets an origin or the
+  // submitted email/locale: the SQL function's conflict path leaves an existing
+  // client completely untouched (see comment above on the v1 impersonation risk).
   const { data: existing } = await getSupabaseAdminClient()
     .from("clients")
     .select("id")
@@ -360,10 +377,9 @@ export async function rescheduleBooking(
     throw new RouteError("Only a confirmed booking can be rescheduled", 409);
   }
   const provider = await activeProfile(booking.profile_id);
-  const service = await activeService(booking.service_id, booking.profile_id);
+  await activeService(booking.service_id, booking.profile_id);
   const slot = await requireBookableSlot(
     booking.profile_id,
-    service,
     requiredText(startAt, "Start time", 422),
     booking.id,
   );

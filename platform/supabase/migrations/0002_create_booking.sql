@@ -47,14 +47,18 @@ begin
     raise exception 'booking end must be after its start' using errcode = '23514';
   end if;
 
-  -- Phone is the canonical client key. origin_profile_id is written only by
-  -- the insert path; an existing client's attribution is never overwritten.
+  -- Phone is the canonical client key. A booking request may create a client,
+  -- but must never edit one: email, locale and origin_profile_id of an existing
+  -- client are untouched (phone ownership is not verified in v1).
   insert into public.clients (phone_e164, email, locale, origin_profile_id)
   values (p_phone_e164, p_email, coalesce(p_locale, 'ro'), p_origin_profile_id)
-  on conflict (phone_e164) do update
-    set email = coalesce(clients.email, excluded.email),
-        locale = excluded.locale
+  on conflict (phone_e164) do nothing
   returning id into v_client_id;
+
+  if v_client_id is null then
+    select c.id into v_client_id from public.clients c
+    where c.phone_e164 = p_phone_e164;
+  end if;
 
   if p_replace_booking_id is not null then
     select * into v_old from public.bookings b
