@@ -41,6 +41,19 @@ as $$
   select coalesce(public.jwt_claims() ->> 'role', '') = 'service_role';
 $$;
 
+-- Effective privileged caller: admin claim, service-role claim, or a direct
+-- database/admin session. Integrity triggers use this; RLS still applies to
+-- every query.
+create or replace function public.is_privileged()
+returns boolean
+language sql
+stable
+as $$
+  select public.is_admin()
+      or public.is_service_role()
+      or current_user in ('postgres', 'supabase_admin', 'service_role');
+$$;
+
 -- Provider identity: a provider's JWT carries `profile_id` (set as a custom
 -- claim on their Supabase Auth user).
 create or replace function public.current_profile_id()
@@ -89,7 +102,9 @@ create table public.services (
   duration_min int not null check (duration_min > 0),
   -- Display only. The client pays the provider in person; nothing is charged.
   price_display text not null,
-  active boolean not null default true
+  active boolean not null default true,
+  -- Composite FK target: a booking proves its service belongs to its provider.
+  unique (profile_id, id)
 );
 
 create table public.availability_rules (
@@ -139,7 +154,11 @@ create table public.bookings (
     check (status in ('confirmed', 'completed', 'cancelled')),
   completed_at timestamptz,
   created_at timestamptz not null default now(),
-  check (end_at > start_at)
+  check (end_at > start_at),
+  -- A booking can only use a service that belongs to the booked provider.
+  constraint bookings_service_belongs_to_profile_fkey
+    foreign key (profile_id, service_id)
+    references public.services (profile_id, id)
 );
 
 -- Race-safe double-booking guard: at most one non-cancelled booking per slot.
@@ -213,9 +232,7 @@ as $$
 begin
   if (new.status is distinct from old.status
       or new.trial_ends_at is distinct from old.trial_ends_at)
-     and not public.is_admin()
-     and not public.is_service_role()
-     and current_user not in ('postgres', 'supabase_admin') then
+     and not public.is_privileged() then
     raise exception 'profile status and trial changes require an admin'
       using errcode = '42501';
   end if;
@@ -301,20 +318,14 @@ begin
     if new.status = 'completed'
        and not (
          coalesce(new.profile_id = public.current_profile_id(), false)
-         or public.is_admin()
-         or public.is_service_role()
-         or current_user in ('postgres', 'supabase_admin')
+         or public.is_privileged()
        ) then
       raise exception 'only the provider or an admin can complete a booking'
         using errcode = '42501';
     end if;
 
     if old.status = 'completed'
-       and not (
-         public.is_admin()
-         or public.is_service_role()
-         or current_user in ('postgres', 'supabase_admin')
-       ) then
+       and not public.is_privileged() then
       raise exception 'completed bookings cannot be reopened'
         using errcode = '42501';
     end if;
@@ -326,6 +337,61 @@ $$;
 create trigger bookings_completion_guard
   before update on public.bookings
   for each row execute function public.enforce_booking_completion_authority();
+
+-- Tenant isolation for booking identity. A signed-link client may cancel or
+-- reschedule their own booking, but must not move it to another provider or
+-- service, or reassign it to another client. Public inserts are not a v1 path:
+-- booking creation runs server-side with the service role. This trigger is
+-- defence in depth; route-level authorization remains the primary control.
+create or replace function public.enforce_booking_identity()
+returns trigger
+language plpgsql
+as $$
+declare
+  privileged boolean;
+begin
+  privileged := public.is_privileged();
+
+  if privileged then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if public.current_client_id() is null
+       and public.current_profile_id() is null then
+      raise exception 'booking inserts require an authenticated client, provider or the service role'
+        using errcode = '42501';
+    end if;
+
+    if public.current_client_id() is not null
+       and new.client_id is distinct from public.current_client_id() then
+      raise exception 'bookings.client_id must match the authenticated client'
+        using errcode = '42501';
+    end if;
+
+    if public.current_profile_id() is not null
+       and new.profile_id is distinct from public.current_profile_id() then
+      raise exception 'bookings.profile_id must match the authenticated provider'
+        using errcode = '42501';
+    end if;
+
+    return new;
+  end if;
+
+  if new.client_id is distinct from old.client_id
+     or new.profile_id is distinct from old.profile_id
+     or new.service_id is distinct from old.service_id then
+    raise exception 'booking client, provider and service cannot be changed'
+      using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+create trigger bookings_identity_guard
+  before insert or update on public.bookings
+  for each row execute function public.enforce_booking_identity();
 
 -- ---------------------------------------------------------------------------
 -- Row level security
@@ -469,9 +535,10 @@ create policy bookings_read on public.bookings
     or public.is_admin()
   );
 
--- Anonymous clients create a booking; slot/availability validation lives in the
--- booking API, the unique index is the final double-booking guard. New rows are
--- always `confirmed`; completion is a provider/admin update.
+-- Booking creation is a server-side flow (service role) in v1. The identity
+-- trigger rejects anonymous inserts; any non-privileged path that does carry a
+-- client claim can only create `confirmed` rows. Slot/availability validation
+-- lives in the booking API; the unique index is the double-booking guard.
 create policy bookings_create on public.bookings
   for insert
   with check (status = 'confirmed' or public.is_admin());

@@ -79,9 +79,12 @@ Ten tables, all with row level security enabled:
   booking is `completed` with the same client and provider. Only the provider
   (or an admin/auto-complete job) can mark a booking completed, so a client
   cannot mint a review for themselves.
-- `reviews.rating` is constrained to 1–5.
+- `reviews.rating` is constrained to 1-5.
 - Providers cannot change their own `profiles.status` or `trial_ends_at`; only
   an admin (or the service role) can approve, pause or extend a trial.
+- A booking's `client_id`, `profile_id` and `service_id` are immutable for
+  non-privileged callers, and a composite FK ties `(profile_id, service_id)` to
+  `services` — a client cannot move a booking onto another provider's calendar.
 - `clients.origin_profile_id` / `attributed_at` cannot change once set.
 - There is no delete policy on providers/bookings: pause and cancel instead.
 
@@ -92,21 +95,29 @@ Identity comes from the Supabase JWT:
 - provider: `profile_id` claim (custom claim on the Auth user)
 - client: `client_id` claim (issued after verifying a signed link)
 - admin: `app_metadata.role = 'admin'` (checked by `is_admin()`)
-- anonymous: public catalog, registration and booking creation only
+- anonymous: public catalog and registration only
+
+v1 does not provision custom claims. Provider, admin and client writes will run
+through server routes using the service-role key with explicit server-side
+authorization (ADMIN_SECRET for admin routes, the HMAC token for client
+routes); those routes are later tasks. The claim-based policies and integrity
+triggers remain as defence in depth; do not widen public RLS to make a route
+work.
 
 Anonymous visitors can read active profiles, active services, availability of
 active providers, reviews and the complementarity map; they can insert a
-`pending` profile, a client row and a booking. They cannot read another
-client's phone/email, bookings or reviews. Providers see only rows for their
-own `profile_id` (plus the clients who have booked them). Admins see
-everything and every admin write is expected to be recorded in
-`admin_actions`.
+`pending` profile and a client row. Booking creation is a server-side flow with
+the service role — the booking identity trigger rejects anonymous inserts.
+Anonymous visitors cannot read another client's phone/email, bookings or
+reviews. Providers see only rows for their own `profile_id` (plus the clients
+who have booked them). Admins see everything and every admin write is expected
+to be recorded in `admin_actions`.
 
 **Trust boundary:** signed-link actions (a client reading "my bookings",
 cancelling, or posting a review) are authorised by the HMAC token in the app,
-which RLS cannot see. Those server routes need either a short-lived JWT with
-the `client_id` claim or a privileged/service-role client; do not widen the
-policies to anonymous access to make them work.
+which RLS cannot see. Those routes must verify the token and use a privileged
+service-role client; never widen the policies to anonymous access to make them
+work.
 
 ## Business rules
 

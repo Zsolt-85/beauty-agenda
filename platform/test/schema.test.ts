@@ -70,4 +70,15 @@ describe("0001_init.sql", () => {
       );
     }
   });
+
+  it("pins booking identity and ties each service to its provider", () => {
+    expect(sql).toMatch(/create or replace function public\.is_privileged\(\)/);
+    expect(sql).toMatch(
+      /create trigger bookings_identity_guard before insert or update on public\.bookings/,
+    );
+    expect(sql).toMatch(
+      /foreign key \(profile_id, service_id\) references public\.services \(profile_id, id\)/,
+    );
+    expect(sql).toMatch(/unique \(profile_id, id\)/);
+  });
 });
