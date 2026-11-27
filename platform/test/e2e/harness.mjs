@@ -1,0 +1,239 @@
+// Self-contained runtime for the provider-onboarding e2e test.
+//
+// There is no Supabase CLI/Docker in this environment, so this harness serves
+// the two halves of the real stack in one process:
+//   1. a small PostgREST-shaped HTTP stub on SUPABASE_MOCK_PORT that enforces
+//      the public/service-role boundary and keeps rows in memory;
+//   2. the real Next.js dev server on PORT, pointed at that stub.
+// The browser still talks to Next over HTTP and Next still talks to Supabase
+// through @supabase/ssr / @supabase/supabase-js — only Postgres is substituted.
+// Schema/RLS SQL itself is covered by test/schema.test.ts.
+
+import http from "node:http";
+import { randomUUID } from "node:crypto";
+import next from "next";
+
+const PORT = Number(process.env.E2E_PORT ?? 3100);
+const MOCK_PORT = 54321;
+const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "e2e-anon-key";
+const SERVICE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ?? "e2e-service-role-key";
+const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "e2e-admin-secret";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const PUBLIC_TABLES = new Set([
+  "profiles",
+  "services",
+  "availability_rules",
+  "availability_exceptions",
+]);
+const ALLOWED_TABLES = new Set([
+  ...PUBLIC_TABLES,
+  "admin_actions",
+  "clients",
+  "bookings",
+  "reviews",
+  "referral_credits",
+  "complementary_services",
+]);
+
+/** @type {Map<string, Array<Record<string, unknown>>>} */
+const rowsByTable = new Map();
+function table(name) {
+  if (!rowsByTable.has(name)) rowsByTable.set(name, []);
+  return rowsByTable.get(name);
+}
+
+function isoIn(days) {
+  return new Date(Date.now() + days * DAY_MS).toISOString();
+}
+
+// A seeded active provider proves the public catalog path works before the
+// test registers anything. Task 1's seed.sql is the production equivalent.
+table("profiles").push({
+  id: "a0000000-0000-4000-8000-000000000001",
+  slug: "restore-by-maya",
+  owner_name: "Maya",
+  business_name: "Restore by Maya",
+  phone_e164: "+40770441923",
+  category: "massage",
+  city: "Oradea",
+  description: null,
+  proof_url: null,
+  status: "active",
+  trial_ends_at: isoIn(30),
+  created_at: new Date().toISOString(),
+});
+
+function send(res, status, body) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(payload),
+    "access-control-allow-origin": "*",
+  });
+  res.end(payload);
+}
+
+function requestKey(req) {
+  const auth = req.headers.authorization;
+  if (typeof auth === "string" && auth.startsWith("Bearer ")) {
+    return auth.slice("Bearer ".length);
+  }
+  return typeof req.headers.apikey === "string" ? req.headers.apikey : "";
+}
+
+function caller(req) {
+  const key = requestKey(req);
+  if (key === SERVICE_KEY) return "service";
+  if (key === ANON_KEY) return "anon";
+  return "none";
+}
+
+function filtersOf(url) {
+  const ignored = new Set(["select", "order", "limit", "offset"]);
+  const filters = [];
+  for (const [key, value] of url.searchParams) {
+    if (ignored.has(key)) continue;
+    if (!String(value).startsWith("eq.")) continue;
+    filters.push([key, String(value).slice(3)]);
+  }
+  return filters;
+}
+
+function matches(row, filters) {
+  return filters.every(([key, value]) => String(row[key]) === value);
+}
+
+function wantsSingle(req) {
+  return String(req.headers.accept ?? "").includes("vnd.pgrst.object+json");
+}
+
+function respond(res, status, rows, req) {
+  if (wantsSingle(req)) {
+    if (!rows.length) {
+      send(res, 406, { message: "The result contains no rows" });
+      return;
+    }
+    send(res, status, rows[0]);
+    return;
+  }
+  send(res, status, rows);
+}
+
+async function readBody(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  if (!chunks.length) return {};
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+function publicVisible(name, row) {
+  if (name === "profiles") return row.status === "active";
+  if (!PUBLIC_TABLES.has(name)) return false;
+  const owner = table("profiles").find((p) => p.id === row.profile_id);
+  return owner?.status === "active" && row.active !== false;
+}
+
+async function handleRest(req, res, url) {
+  const name = url.pathname.split("/")[3];
+  if (!ALLOWED_TABLES.has(name)) {
+    send(res, 404, { message: `Unknown table ${name}` });
+    return;
+  }
+  const role = caller(req);
+  if (role === "none") {
+    send(res, 401, { message: "Missing or invalid API key" });
+    return;
+  }
+
+  if (req.method === "GET") {
+    let rows = table(name).filter((row) => matches(row, filtersOf(url)));
+    if (role === "anon") rows = rows.filter((row) => publicVisible(name, row));
+    respond(res, 200, rows, req);
+    return;
+  }
+
+  if (req.method === "POST") {
+    const body = await readBody(req);
+    const incoming = Array.isArray(body) ? body : [body];
+    if (
+      role === "anon" &&
+      (name !== "profiles" || incoming.some((row) => row.status !== "pending"))
+    ) {
+      send(res, 401, { message: "RLS: operation not permitted" });
+      return;
+    }
+    const inserted = incoming.map((row) => ({
+      id: randomUUID(),
+      created_at: new Date().toISOString(),
+      ...row,
+    }));
+    table(name).push(...inserted);
+    respond(res, 201, inserted, req);
+    return;
+  }
+
+  if (req.method === "PATCH") {
+    if (role !== "service") {
+      send(res, 401, { message: "RLS: writes require the service role" });
+      return;
+    }
+    const patch = await readBody(req);
+    const updated = [];
+    for (const row of table(name)) {
+      if (!matches(row, filtersOf(url))) continue;
+      Object.assign(row, patch);
+      updated.push(row);
+    }
+    respond(res, 200, updated, req);
+    return;
+  }
+
+  send(res, 405, { message: `Unsupported method ${req.method}` });
+}
+
+const mock = http.createServer((req, res) => {
+  const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  if (url.pathname.startsWith("/rest/v1/")) {
+    handleRest(req, res, url).catch((error) => {
+      send(res, 500, { message: String(error) });
+    });
+    return;
+  }
+  send(res, 404, { message: "Not found" });
+});
+
+await new Promise((resolve) => mock.listen(MOCK_PORT, "127.0.0.1", resolve));
+console.log(`[e2e] Supabase stub listening on ${MOCK_PORT}`);
+
+// The secret must never reach the browser. It is only used by the harness's
+// Next process and sent by the test as an x-admin-secret header.
+process.env.ADMIN_SECRET ??= ADMIN_SECRET;
+
+const app = next({ dev: true, dir: process.cwd() });
+await app.prepare();
+const handler = app.getRequestHandler();
+const server = http.createServer((req, res) => {
+  // Playwright's webServer readiness probe needs a 200 even before any page
+  // exists (the RED run happens before /register and / are implemented).
+  if (req.url === "/__e2e_ready") {
+    res.writeHead(200, { "content-type": "text/plain" });
+    res.end("ok");
+    return;
+  }
+  return handler(req, res);
+});
+await new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve));
+console.log(`[e2e] Next listening on ${PORT}`);
+
+let closing = false;
+function shutdown() {
+  if (closing) return;
+  closing = true;
+  server.close();
+  mock.close();
+  setTimeout(() => process.exit(0), 50).unref();
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

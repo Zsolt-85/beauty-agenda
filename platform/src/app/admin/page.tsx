@@ -1,0 +1,323 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import type {
+  AdminAction,
+  AvailabilityException,
+  AvailabilityRule,
+  Profile,
+  Service,
+} from "@/lib/db/types";
+
+interface AdminPayload {
+  profiles: Profile[];
+  adminActions: AdminAction[];
+  services: Service[];
+  availabilityRules: AvailabilityRule[];
+  availabilityExceptions: AvailabilityException[];
+}
+
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+/**
+ * Admin console. The secret is typed by the operator and sent as a header on
+ * every admin request; it is never stored in a cookie, URL or browser bundle.
+ * Each approval/edition is recorded in `admin_actions` by the API.
+ */
+export default function AdminPage() {
+  const [secret, setSecret] = useState("");
+  const [data, setData] = useState<AdminPayload | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [selectedProfileId, setSelectedProfileId] = useState("");
+
+  async function errorMessage(response: Response): Promise<string> {
+    const body = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    return body?.error ?? `Request failed (${response.status}).`;
+  }
+
+  async function load(value: string = secret): Promise<void> {
+    setError(null);
+    const response = await fetch("/api/admin", {
+      headers: { "x-admin-secret": value },
+    });
+    if (!response.ok) {
+      setData(null);
+      setError(await errorMessage(response));
+      return;
+    }
+    setData((await response.json()) as AdminPayload);
+  }
+
+  async function post(body: Record<string, unknown>): Promise<void> {
+    setError(null);
+    setNotice(null);
+    const response = await fetch("/api/admin", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-admin-secret": secret,
+      },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      setError(await errorMessage(response));
+      return;
+    }
+    setNotice("Saved.");
+    await load();
+  }
+
+  function handleSecretSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void load();
+  }
+
+  const activeProfiles = (data?.profiles ?? []).filter(
+    (profile) => profile.status === "active",
+  );
+  const profileId = selectedProfileId || activeProfiles[0]?.id || "";
+
+  return (
+    <main>
+      <h1>Admin console</h1>
+
+      <form onSubmit={handleSecretSubmit}>
+        <div>
+          <label htmlFor="admin-secret">Admin secret</label>
+          <input
+            id="admin-secret"
+            name="adminSecret"
+            type="password"
+            autoComplete="off"
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+          />
+        </div>
+        <button type="submit">Load profiles</button>
+      </form>
+
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+
+      {data && (
+        <>
+          <section>
+            <h2>Profiles</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>Business</th>
+                  <th>Owner</th>
+                  <th>Phone</th>
+                  <th>City</th>
+                  <th>Status</th>
+                  <th>Trial ends</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.profiles.map((profile) => (
+                  <tr key={profile.id}>
+                    <td>{profile.business_name}</td>
+                    <td>{profile.owner_name}</td>
+                    <td>{profile.phone_e164}</td>
+                    <td>{profile.city}</td>
+                    <td>{profile.status}</td>
+                    <td>{profile.trial_ends_at ?? "—"}</td>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void post({ action: "approve", profileId: profile.id })
+                        }
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void post({ action: "pause", profileId: profile.id })
+                        }
+                      >
+                        Pause
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void post({ action: "activate", profileId: profile.id })
+                        }
+                      >
+                        Activate
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          <section>
+            <h2>Approved provider profile editing</h2>
+            <div>
+              <label htmlFor="edit-profile">Provider</label>
+              <select
+                id="edit-profile"
+                value={profileId}
+                onChange={(event) => setSelectedProfileId(event.target.value)}
+              >
+                {activeProfiles.length === 0 && <option value="">No approved providers</option>}
+                {activeProfiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.business_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <fieldset>
+              <legend>Service</legend>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  void post({
+                    action: "addService",
+                    profileId,
+                    name: String(form.get("name") ?? ""),
+                    description: String(form.get("description") ?? "") || null,
+                    durationMin: Number(form.get("durationMin")),
+                    priceDisplay: String(form.get("priceDisplay") ?? ""),
+                  });
+                }}
+              >
+                <div>
+                  <label htmlFor="service-name">Service name</label>
+                  <input id="service-name" name="name" required />
+                </div>
+                <div>
+                  <label htmlFor="service-description">Description</label>
+                  <textarea id="service-description" name="description" rows={2} />
+                </div>
+                <div>
+                  <label htmlFor="service-duration">Duration (minutes)</label>
+                  <input id="service-duration" name="durationMin" type="number" min="1" required />
+                </div>
+                <div>
+                  <label htmlFor="service-price">Price (display only)</label>
+                  <input id="service-price" name="priceDisplay" required />
+                </div>
+                <button type="submit" disabled={!profileId}>
+                  Add service
+                </button>
+              </form>
+            </fieldset>
+
+            <fieldset>
+              <legend>Availability rule</legend>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  void post({
+                    action: "addAvailabilityRule",
+                    profileId,
+                    weekday: Number(form.get("weekday")),
+                    startTime: String(form.get("startTime") ?? ""),
+                    endTime: String(form.get("endTime") ?? ""),
+                    slotMinutes: Number(form.get("slotMinutes")),
+                  });
+                }}
+              >
+                <div>
+                  <label htmlFor="rule-weekday">Weekday</label>
+                  <select id="rule-weekday" name="weekday" defaultValue="1">
+                    {WEEKDAYS.map((day, index) => (
+                      <option key={day} value={index}>
+                        {day}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="rule-start">Start time</label>
+                  <input id="rule-start" name="startTime" type="time" required />
+                </div>
+                <div>
+                  <label htmlFor="rule-end">End time</label>
+                  <input id="rule-end" name="endTime" type="time" required />
+                </div>
+                <div>
+                  <label htmlFor="rule-slot">Slot minutes</label>
+                  <input id="rule-slot" name="slotMinutes" type="number" min="1" required />
+                </div>
+                <button type="submit" disabled={!profileId}>
+                  Add rule
+                </button>
+              </form>
+            </fieldset>
+
+            <fieldset>
+              <legend>Availability exception</legend>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  void post({
+                    action: "addAvailabilityException",
+                    profileId,
+                    date: String(form.get("date") ?? ""),
+                    startTime: String(form.get("startTime") ?? "") || null,
+                    endTime: String(form.get("endTime") ?? "") || null,
+                    reason: String(form.get("reason") ?? "") || null,
+                  });
+                }}
+              >
+                <div>
+                  <label htmlFor="exception-date">Date</label>
+                  <input id="exception-date" name="date" type="date" required />
+                </div>
+                <div>
+                  <label htmlFor="exception-start">Start time</label>
+                  <input id="exception-start" name="startTime" type="time" />
+                </div>
+                <div>
+                  <label htmlFor="exception-end">End time</label>
+                  <input id="exception-end" name="endTime" type="time" />
+                </div>
+                <div>
+                  <label htmlFor="exception-reason">Reason</label>
+                  <input id="exception-reason" name="reason" />
+                </div>
+                <button type="submit" disabled={!profileId}>
+                  Add exception
+                </button>
+              </form>
+            </fieldset>
+          </section>
+
+          <section>
+            <h2>Admin actions</h2>
+            <ul>
+              {data.adminActions.map((action) => (
+                <li key={action.id}>
+                  {action.action} → {action.target} ({action.actor})
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+    </main>
+  );
+}

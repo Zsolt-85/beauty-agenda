@@ -20,3 +20,26 @@ export function requirePublicSupabaseEnv(): PublicSupabaseEnv {
 
   return { url, anonKey };
 }
+
+export interface ServerSupabaseEnv {
+  url: string;
+  serviceRoleKey: string;
+}
+
+/**
+ * Server-only Supabase configuration. The service-role key bypasses RLS, so it
+ * must never be read in a client component or given a NEXT_PUBLIC_ prefix.
+ */
+export function requireServerSupabaseEnv(): ServerSupabaseEnv {
+  const { url } = requirePublicSupabaseEnv();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!serviceRoleKey) {
+    throw new Error(
+      "Missing SUPABASE_SERVICE_ROLE_KEY. Server routes need it to write " +
+        "past RLS; keep it server-only and never prefix it with NEXT_PUBLIC_.",
+    );
+  }
+
+  return { url, serviceRoleKey };
+}

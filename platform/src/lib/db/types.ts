@@ -13,6 +13,20 @@ export type ProfileStatus = "pending" | "active" | "paused";
 export type BookingStatus = "confirmed" | "completed" | "cancelled";
 export type Locale = "ro" | "hu" | "en";
 
+/**
+ * Public registration input (camelCase domain object). Contains only identity
+ * and catalog data: no card, fee or payment fields are accepted.
+ */
+export interface RegisterProviderInput {
+  businessName: string;
+  ownerName: string;
+  phone: string;
+  category: string;
+  city: string;
+  proofUrl?: string | null;
+  description?: string | null;
+}
+
 /** A provider business. Public only while `status = 'active'`. */
 export interface Profile {
   id: string;

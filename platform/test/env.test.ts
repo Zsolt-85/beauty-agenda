@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { requirePublicSupabaseEnv } from "../src/lib/supabase/env";
+import {
+  requirePublicSupabaseEnv,
+  requireServerSupabaseEnv,
+} from "../src/lib/supabase/env";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -24,6 +27,27 @@ describe("requirePublicSupabaseEnv", () => {
 
     expect(() => requirePublicSupabaseEnv()).toThrow(
       /Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY/,
+    );
+  });
+
+  it("reads the server-only service-role key with the public URL", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
+
+    expect(requireServerSupabaseEnv()).toEqual({
+      url: "https://example.supabase.co",
+      serviceRoleKey: "service-role-key",
+    });
+  });
+
+  it("refuses to run privileged writes without a service-role key", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+
+    expect(() => requireServerSupabaseEnv()).toThrow(
+      /Missing SUPABASE_SERVICE_ROLE_KEY/,
     );
   });
 

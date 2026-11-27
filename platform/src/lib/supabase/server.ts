@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { requirePublicSupabaseEnv } from "./env";
+import { requirePublicSupabaseEnv, requireServerSupabaseEnv } from "./env";
 
 /**
  * Request-scoped Supabase client for server components, route handlers and
@@ -35,4 +35,24 @@ export async function getSupabaseServerClient(): Promise<SupabaseClient> {
       },
     },
   });
+}
+
+let adminClient: SupabaseClient | undefined;
+
+/**
+ * Server-ONLY Supabase client for privileged writes (registration, approval,
+ * provider editing). It uses the service-role key, bypasses RLS and must never
+ * be imported from a client component. Authorization happens in the route that
+ * calls it: `ADMIN_SECRET` for admin actions, public input validation for
+ * registration.
+ */
+export function getSupabaseAdminClient(): SupabaseClient {
+  if (!adminClient) {
+    const { url, serviceRoleKey } = requireServerSupabaseEnv();
+    adminClient = createClient(url, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+  }
+
+  return adminClient;
 }
