@@ -168,7 +168,11 @@ test("registration is pending and invisible until an admin approves it", async (
   await expect(page.getByLabel("Admin secret")).toHaveValue(ADMIN_SECRET);
   const row = page.getByRole("row").filter({ hasText: businessName });
   const trialWindowStart = Date.now();
-  await row.getByRole("button", { name: "Approve" }).click();
+  await row.getByRole("button", { name: "Approve", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Approve provider" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
   const trialWindowEnd = Date.now();
 
   state = await adminState(request);
@@ -220,7 +224,10 @@ test("an approved provider can add services and availability rules", async ({
 
   await openAdminConsole(page);
   await expect(page.getByLabel(/card|payment|invoice|deposit/i)).toHaveCount(0);
-  await page.getByLabel("Provider").selectOption({ label: businessName });
+  await page
+    .locator("section#admin-services")
+    .getByLabel("Provider", { exact: true })
+    .selectOption({ label: businessName });
 
   const service = page.getByRole("group", { name: "Service" });
   await service.getByLabel("Service name").fill("Gel manicure");

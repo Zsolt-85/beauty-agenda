@@ -129,6 +129,10 @@ const adminChrome: Catalogue = {
   "admin.audit.action.remove_complementary": "Removed suggestion",
   "admin.audit.action.unknown": "Recorded change",
 
+  "admin.confirm.approve.title": "Approve this provider?",
+  "admin.confirm.approve.body":
+    "{name} will be published in the public catalog and a fresh trial begins.",
+  "admin.confirm.approve.action": "Approve provider",
   "admin.confirm.pause.title": "Pause this provider?",
   "admin.confirm.pause.body":
     "{name} will disappear from the catalog until it is activated again. Its trial clock does not restart.",
@@ -140,6 +144,9 @@ const adminChrome: Catalogue = {
   "admin.confirm.complete.title": "Mark this booking completed?",
   "admin.confirm.complete.body": "{ref} will be able to leave a verified review.",
   "admin.confirm.complete.action": "Mark booking completed",
+  "admin.confirm.remove.title": "Remove this suggestion?",
+  "admin.confirm.remove.body": "{name} will no longer be recommended across the catalog.",
+  "admin.confirm.remove.action": "Remove suggestion",
   "admin.confirm.keep": "Keep as is",
 };
 

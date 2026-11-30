@@ -649,6 +649,18 @@ test("the admin console is sectioned, readable and confirms destructive actions"
     await expect(rail.getByRole("link", { name: label })).toBeVisible();
   }
 
+  // Every section carries an accessible name from its visible heading.
+  for (const name of [
+    "Overview",
+    "Providers",
+    "Bookings",
+    "Services",
+    "Credits",
+    "Audit",
+  ]) {
+    await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+  }
+
   for (const caption of [
     "Providers on the marketplace",
     "Bookings on the marketplace",
@@ -686,6 +698,17 @@ test("the admin console is sectioned, readable and confirms destructive actions"
     (await adminState(request)).profiles.find((profile) => profile.id === fixtureId)?.status,
   ).toBe("paused");
 
+  // Removing a curated suggestion is destructive and also confirms.
+  const remove = page
+    .getByTestId("complementary-editor")
+    .getByRole("button", { name: "Remove" })
+    .first();
+  await remove.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Remove suggestion" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Keep as is" }).click();
+  await expect(dialog).toHaveCount(0);
+
   // Confirmation is also required for the booking completion action.
   const complete = page.getByRole("button", { name: "Mark completed" }).first();
   if ((await complete.count()) > 0) {
@@ -696,6 +719,44 @@ test("the admin console is sectioned, readable and confirms destructive actions"
     ).toBeVisible();
     await page.getByRole("button", { name: "Keep as is" }).click();
   }
+});
+
+test("Approve asks for confirmation before publishing a provider", async ({
+  page,
+  request,
+}) => {
+  const registered = await request.post("/api/admin", {
+    data: {
+      action: "register",
+      businessName: "Console Approval Fixture",
+      ownerName: "Test Owner",
+      phone: "0722 100 902",
+      category: "massage",
+      city: "Oradea",
+    },
+  });
+  expect(registered.status()).toBe(201);
+  const fixtureId = ((await registered.json()) as { profileId: string }).profileId;
+  await openConsole(page);
+
+  const row = page.locator("tr", { hasText: "Console Approval Fixture" });
+  const approve = row.getByRole("button", { name: "Approve", exact: true });
+  await approve.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Approve this provider?" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Approve provider" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Keep as is" }).click();
+  expect(
+    (await adminState(request)).profiles.find((profile) => profile.id === fixtureId)?.status,
+  ).toBe("pending");
+
+  await approve.click();
+  await dialog.getByRole("button", { name: "Approve provider" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(
+    (await adminState(request)).profiles.find((profile) => profile.id === fixtureId)?.status,
+  ).toBe("active");
 });
 
 test("every admin action is disabled while a request is in flight and the audit list is capped", async ({

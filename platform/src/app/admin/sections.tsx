@@ -8,9 +8,23 @@
  */
 
 import type { ReactNode } from "react";
+import type { BadgeTone } from "@/components/ui/Badge";
 import { formatDateTime } from "@/lib/format";
 import { interpolate, t } from "@/lib/i18n/messages";
 import styles from "./page.module.css";
+
+/**
+ * A UI-only request for confirmation. The page maps the kind back to the same
+ * admin action body the console has always POSTed.
+ */
+export interface PendingAction {
+  kind: "approve" | "pause" | "activate" | "complete" | "remove";
+  /** Provider name, masked client reference or category pairing for the copy. */
+  name: string;
+  profileId?: string;
+  bookingId?: string;
+  suggestionId?: string;
+}
 
 export const ADMIN_LOCALE = "en" as const;
 
@@ -44,10 +58,11 @@ export default function AdminSection({
   children,
 }: AdminSectionProps) {
   return (
-    // The visible heading labels the section for readers; the rail supplies
-    // the navigation labels. No aria-labelledby here so generic label queries
-    // (e.g. getByLabel("Provider") for the editor select) stay unambiguous.
-    <section id={id} className={styles.section}>
+    <section
+      id={id}
+      className={styles.section}
+      aria-labelledby={`${id}-heading`}
+    >
       <div className={styles.sectionHead}>
         <h2 id={`${id}-heading`} className={styles.sectionTitle}>
           {title}
@@ -136,4 +151,13 @@ export function statusText(status: string): string {
   return adminText(
     KNOWN_STATUSES.has(status) ? `admin.status.${status}` : "admin.status.unknown",
   );
+}
+
+/** Shared badge tone for profile, booking and service statuses. */
+export function statusTone(status: string): BadgeTone {
+  if (status === "active" || status === "confirmed" || status === "completed") {
+    return "success";
+  }
+  if (status === "paused" || status === "cancelled") return "neutral";
+  return "accent";
 }

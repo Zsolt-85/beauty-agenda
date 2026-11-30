@@ -23,6 +23,7 @@ describe("admin console sections", () => {
     );
     expect(html).toContain('<section');
     expect(html).toContain('id="admin-providers"');
+    expect(html).toContain('aria-labelledby="admin-providers-heading"');
     expect(html).toContain('id="admin-providers-heading"');
     expect(html).toContain("Providers");
     expect(html).toContain("Body");
