@@ -36,7 +36,7 @@ const STATUS_KEYS: Record<string, string> = {
 function statusLabel(status: string, locale: Locale): { label: string; tone: BadgeTone } {
   const key = STATUS_KEYS[status];
   return {
-    label: key ? t(locale, key) : status,
+    label: key ? t(locale, key) : t(locale, "my.status.unknown"),
     tone: status === "confirmed" ? "success" : status === "cancelled" ? "neutral" : "accent",
   };
 }

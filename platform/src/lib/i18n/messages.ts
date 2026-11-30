@@ -17,6 +17,132 @@ export function isLocale(value: unknown): value is Locale {
 
 type Catalogue = Record<string, string>;
 
+/**
+ * The internal console is English for v1, but its copy still lives in this one
+ * dictionary so components hold no UI literals. Spreading it into every locale
+ * keeps the ro/hu/en key sets identical for the parity test.
+ */
+const adminChrome: Catalogue = {
+  "admin.title": "Admin console",
+  "admin.subtitle": "Internal console. Every action is recorded in the audit trail.",
+  "admin.rail.label": "Admin sections",
+  "admin.nav.overview": "Overview",
+  "admin.nav.providers": "Providers",
+  "admin.nav.bookings": "Bookings",
+  "admin.nav.services": "Services",
+  "admin.nav.credits": "Credits",
+  "admin.nav.audit": "Audit",
+  "admin.secret.label": "Admin secret",
+  "admin.secret.load": "Load profiles",
+  "admin.busy": "Working…",
+  "admin.saved": "Saved.",
+  "admin.error.request": "The request could not be completed. Please try again.",
+  "admin.error.status": "Request failed ({status}).",
+  "admin.value.none": "—",
+  "admin.client.ref": "Client {ref}",
+
+  "admin.metrics.title": "Metrics",
+  "admin.metrics.providersLive": "Providers live",
+  "admin.metrics.activeClients": "Active clients",
+  "admin.metrics.bookings": "Bookings",
+  "admin.metrics.crossBookings": "Cross-bookings",
+  "admin.metrics.crossBookingRate": "Cross-booking rate",
+  "admin.metrics.credits": "Credits outstanding",
+  "admin.metrics.creditsVoided": "Credits voided",
+
+  "admin.overview.lead": "Pilot metrics computed from live marketplace data.",
+  "admin.providers.lead": "Approve new providers or pause and restore an existing listing.",
+  "admin.bookings.lead": "Client references are masked; no client list is exposed here.",
+  "admin.services.lead": "Review the catalogue and edit an approved provider's offering.",
+  "admin.credits.lead":
+    "Display-only discount ledger counts, kept for audit. No monetary data is collected.",
+  "admin.audit.lead": "Append-only record of console actions, newest first.",
+  "admin.audit.limit": "Showing latest {count} of {total}",
+
+  "admin.table.providers": "Providers on the marketplace",
+  "admin.table.bookings": "Bookings on the marketplace",
+  "admin.table.services": "Services on the marketplace",
+  "admin.col.business": "Business",
+  "admin.col.owner": "Owner",
+  "admin.col.phone": "Phone",
+  "admin.col.city": "City",
+  "admin.col.status": "Status",
+  "admin.col.trialEnds": "Trial ends",
+  "admin.col.actions": "Actions",
+  "admin.col.client": "Client",
+  "admin.col.provider": "Provider",
+  "admin.col.starts": "Starts",
+  "admin.col.service": "Service",
+  "admin.col.duration": "Duration",
+  "admin.col.price": "Price (display only)",
+  "admin.col.minutes": "{count} min",
+
+  "admin.status.pending": "Pending",
+  "admin.status.active": "Active",
+  "admin.status.paused": "Paused",
+  "admin.status.confirmed": "Confirmed",
+  "admin.status.completed": "Completed",
+  "admin.status.cancelled": "Cancelled",
+  "admin.status.unknown": "Unknown",
+
+  "admin.action.approve": "Approve",
+  "admin.action.pause": "Pause",
+  "admin.action.activate": "Activate",
+  "admin.action.complete": "Mark completed",
+  "admin.action.remove": "Remove",
+
+  "admin.services.editor": "Approved provider profile editing",
+  "admin.services.provider": "Provider",
+  "admin.services.noProviders": "No approved providers",
+  "admin.services.fieldset.service": "Service",
+  "admin.services.fieldset.rule": "Availability rule",
+  "admin.services.fieldset.exception": "Availability exception",
+  "admin.services.name": "Service name",
+  "admin.services.description": "Description",
+  "admin.services.duration": "Duration (minutes)",
+  "admin.services.price": "Price (display only)",
+  "admin.services.weekday": "Weekday",
+  "admin.services.start": "Start time",
+  "admin.services.end": "End time",
+  "admin.services.slotMinutes": "Slot minutes",
+  "admin.services.date": "Date",
+  "admin.services.reason": "Reason",
+  "admin.services.addService": "Add service",
+  "admin.services.addRule": "Add rule",
+  "admin.services.addException": "Add exception",
+
+  "admin.complementary.title": "Complementary services map",
+  "admin.complementary.lead":
+    "Category pairings used for discovery suggestions. This is one curated map for everyone, not a paid or per-client placement.",
+  "admin.complementary.source": "Source category",
+  "admin.complementary.suggested": "Suggested category",
+  "admin.complementary.add": "Add suggestion",
+
+  "admin.audit.action.approve": "Approved provider",
+  "admin.audit.action.pause": "Paused provider",
+  "admin.audit.action.activate": "Activated provider",
+  "admin.audit.action.complete": "Completed booking",
+  "admin.audit.action.add_service": "Added service",
+  "admin.audit.action.add_availability_rule": "Added availability rule",
+  "admin.audit.action.add_availability_exception": "Added availability exception",
+  "admin.audit.action.add_complementary": "Added suggestion",
+  "admin.audit.action.remove_complementary": "Removed suggestion",
+  "admin.audit.action.unknown": "Recorded change",
+
+  "admin.confirm.pause.title": "Pause this provider?",
+  "admin.confirm.pause.body":
+    "{name} will disappear from the catalog until it is activated again. Its trial clock does not restart.",
+  "admin.confirm.pause.action": "Pause provider",
+  "admin.confirm.activate.title": "Activate this provider?",
+  "admin.confirm.activate.body":
+    "{name} will be listed publicly again. The trial clock does not restart.",
+  "admin.confirm.activate.action": "Activate provider",
+  "admin.confirm.complete.title": "Mark this booking completed?",
+  "admin.confirm.complete.body": "{ref} will be able to leave a verified review.",
+  "admin.confirm.complete.action": "Mark booking completed",
+  "admin.confirm.keep": "Keep as is",
+};
+
 const ro: Catalogue = {
   "nav.main": "Navigare",
   "nav.catalog": "Caută furnizori",
@@ -155,6 +281,8 @@ const ro: Catalogue = {
   "register.success":
     "Înregistrarea este analizată manual; profilul devine vizibil după aprobare.",
   "register.error.generic": "Înregistrarea nu a putut fi trimisă. Încearcă din nou.",
+  "register.error.phone": "Introdu un număr de mobil românesc, ex. 0722 300 101.",
+  "register.error.proofUrl": "Introdu un link complet http(s) către profilul tău.",
 
   "review.title": "Lasă o recenzie verificată",
   "review.appointment": "Programarea recenzată",
@@ -192,6 +320,8 @@ const ro: Catalogue = {
   "my.noBookings": "Nu ai încă programări.",
   "my.findProvider": "Găsește un specialist",
   "my.invalidLink": "Acest link este invalid sau a expirat.",
+  "my.status.unknown": "Stare necunoscută",
+  ...adminChrome,
 };
 
 const hu: Catalogue = {
@@ -331,6 +461,8 @@ const hu: Catalogue = {
   "register.success":
     "A regisztrációt kézzel ellenőrizzük; a profilod jóváhagyás után válik láthatóvá.",
   "register.error.generic": "A regisztráció küldése nem sikerült. Próbáld újra.",
+  "register.error.phone": "Adj meg román mobiltelefonszámot, pl. 0722 300 101.",
+  "register.error.proofUrl": "Adj meg teljes http(s) linket a profilodhoz.",
 
   "review.title": "Ellenőrzött vélemény írása",
   "review.appointment": "Az értékelt foglalás",
@@ -368,6 +500,8 @@ const hu: Catalogue = {
   "my.noBookings": "Még nincs foglalásod.",
   "my.findProvider": "Szakember keresése",
   "my.invalidLink": "Ez a link érvénytelen vagy lejárt.",
+  "my.status.unknown": "Ismeretlen állapot",
+  ...adminChrome,
 };
 
 const en: Catalogue = {
@@ -506,6 +640,8 @@ const en: Catalogue = {
   "register.success":
     "Your registration is reviewed manually; your profile becomes visible after approval.",
   "register.error.generic": "Your registration could not be sent. Please try again.",
+  "register.error.phone": "Enter a Romanian mobile number, e.g. 0722 300 101.",
+  "register.error.proofUrl": "Enter a full http(s) link to your profile.",
 
   "review.title": "Leave a verified review",
   "review.appointment": "The appointment you are reviewing",
@@ -543,6 +679,8 @@ const en: Catalogue = {
   "my.noBookings": "You have no bookings yet.",
   "my.findProvider": "Find a provider",
   "my.invalidLink": "This link is invalid or has expired.",
+  "my.status.unknown": "Unknown status",
+  ...adminChrome,
 };
 
 const catalogues: Record<Locale, Catalogue> = { ro, hu, en };

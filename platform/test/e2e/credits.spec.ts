@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { signClientToken } from "../../src/lib/signed-links";
 
@@ -600,4 +602,189 @@ test("admin rejects an impossible calendar date instead of rolling it over", asy
     },
   });
   expect(good.status(), "a real date in the same month must still work").toBe(201);
+});
+
+async function openConsole(page: Page): Promise<void> {
+  await page.goto("/admin");
+  await page.getByLabel("Admin secret").fill(ADMIN_SECRET);
+  await page.getByRole("button", { name: "Load profiles" }).click();
+  await expect(page.getByTestId("admin-metrics")).toBeVisible();
+}
+
+test("the admin console is sectioned, readable and confirms destructive actions", async ({
+  page,
+  request,
+}) => {
+  // A dedicated fixture avoids mutating a seeded provider other specs need.
+  const registered = await request.post("/api/admin", {
+    data: {
+      action: "register",
+      businessName: "Console Confirmation Fixture",
+      ownerName: "Test Owner",
+      phone: "0722 100 901",
+      category: "massage",
+      city: "Oradea",
+    },
+  });
+  expect(registered.status()).toBe(201);
+  const fixtureId = ((await registered.json()) as { profileId: string }).profileId;
+  const approved = await request.post("/api/admin", {
+    headers: adminHeaders,
+    data: { action: "approve", profileId: fixtureId },
+  });
+  expect(approved.status()).toBe(200);
+
+  await openConsole(page);
+
+  const rail = page.getByRole("navigation", { name: "Admin sections" });
+  await expect(rail.getByRole("link")).toHaveCount(6);
+  for (const label of [
+    "Overview",
+    "Providers",
+    "Bookings",
+    "Services",
+    "Credits",
+    "Audit",
+  ]) {
+    await expect(rail.getByRole("link", { name: label })).toBeVisible();
+  }
+
+  for (const caption of [
+    "Providers on the marketplace",
+    "Bookings on the marketplace",
+    "Services on the marketplace",
+  ]) {
+    await expect(page.locator("table caption", { hasText: caption })).toBeVisible();
+  }
+
+  const visible = await page.locator("main").innerText();
+  expect(visible, "no raw UUID may be shown").not.toMatch(
+    /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+  );
+  expect(visible, "no raw ISO timestamp may be shown").not.toMatch(
+    /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/,
+  );
+  expect(visible, "years are shown in a readable format").toContain("20");
+
+  // Pause asks for confirmation and can be cancelled without a POST.
+  const row = page.locator("tr", { hasText: "Console Confirmation Fixture" });
+  const pause = row.getByRole("button", { name: "Pause", exact: true });
+  await pause.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Pause provider" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Keep as is" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(
+    (await adminState(request)).profiles.find((profile) => profile.id === fixtureId)?.status,
+  ).toBe("active");
+
+  await pause.click();
+  await dialog.getByRole("button", { name: "Pause provider" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(
+    (await adminState(request)).profiles.find((profile) => profile.id === fixtureId)?.status,
+  ).toBe("paused");
+
+  // Confirmation is also required for the booking completion action.
+  const complete = page.getByRole("button", { name: "Mark completed" }).first();
+  if ((await complete.count()) > 0) {
+    await complete.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Mark booking completed" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Keep as is" }).click();
+  }
+});
+
+test("every admin action is disabled while a request is in flight and the audit list is capped", async ({
+  page,
+  request,
+}) => {
+  await openConsole(page);
+  const gate: { release?: () => void } = {};
+  let delayed = false;
+  await page.route("**/api/admin", async (route) => {
+    try {
+      // Delay only the click's GET; a cancelled or prefetched request must not
+      // leave a second handler waiting on the same gate.
+      if (route.request().method() === "GET" && !delayed) {
+        delayed = true;
+        await new Promise<void>((resolve) => {
+          gate.release = resolve;
+        });
+      }
+      await route.continue();
+    } catch {
+      // The request was aborted while the test released the gate.
+    }
+  });
+  await page.getByRole("button", { name: "Load profiles" }).click();
+  await expect(page.getByText("Working…")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Load profiles" })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Approve", exact: true }).first(),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Add service" }),
+  ).toBeDisabled();
+  gate.release?.();
+  await page.unroute("**/api/admin");
+  await expect(page.getByRole("button", { name: "Load profiles" })).toBeEnabled();
+
+  // 22 probe actions exceed the 20-row cap; only the newest rows are rendered.
+  for (let index = 0; index < 22; index += 1) {
+    const response = await request.post("/api/admin", {
+      headers: adminHeaders,
+      data: {
+        action: "addComplementary",
+        category: `probe-${index}`,
+        suggestedCategory: `target-${index}`,
+      },
+    });
+    expect([200, 201], `probe ${index}`).toContain(response.status());
+  }
+  await page.getByRole("button", { name: "Load profiles" }).click();
+  await expect(page.getByTestId("admin-metrics")).toBeVisible();
+  await expect(
+    page.locator("section#admin-audit ul li[data-testid='admin-audit-item']"),
+  ).toHaveCount(20);
+  await expect(page.getByText(/Showing latest 20 of \d+/)).toBeVisible();
+});
+
+test("public pages and the admin console have no horizontal scroll at 375/768/1024/1440", async ({
+  page,
+}) => {
+  const shots = join(process.cwd(), "test-results", "responsive");
+  mkdirSync(shots, { recursive: true });
+  const paths = [
+    ["catalog", "/?locale=en"],
+    ["profile", "/p/restore-by-maya?locale=en"],
+    ["register", "/register?locale=en"],
+    ["portal", "/my?locale=en"],
+    ["admin", "/admin"],
+  ] as const;
+
+  for (const width of [375, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [name, path] of paths) {
+      await page.goto(path);
+      if (name === "admin") {
+        await page.getByLabel("Admin secret").fill(ADMIN_SECRET);
+        await page.getByRole("button", { name: "Load profiles" }).click();
+        await expect(page.getByTestId("admin-metrics")).toBeVisible();
+      }
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow, `${name} overflows at ${width}px by ${overflow}px`).toBeLessThanOrEqual(
+        1,
+      );
+      await page.screenshot({
+        path: join(shots, `${width}-${name}.png`),
+        fullPage: false,
+      });
+    }
+  }
 });

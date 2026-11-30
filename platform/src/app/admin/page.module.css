@@ -1,0 +1,388 @@
+/* Admin console: one token-based stylesheet for the page, its sections and metrics. */
+
+.page {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+}
+
+.pageHead {
+  margin-bottom: var(--space-5);
+}
+
+.pageHead h1 {
+  font-size: 38px;
+}
+
+.pageHead p {
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.rail {
+  position: sticky;
+  top: var(--space-4);
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.railTitle {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-muted);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.railList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.railLink {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-chip);
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--motion-duration) var(--motion-ease),
+    color var(--motion-duration) var(--motion-ease);
+}
+
+.railLink:hover,
+.railLink:focus-visible {
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  color: var(--color-primary);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.secretForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.secretForm > :first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.busy {
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.section {
+  min-width: 0;
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  scroll-margin-top: var(--space-5);
+}
+
+.section:target {
+  border-color: var(--color-primary);
+}
+
+.sectionHead {
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.sectionTitle {
+  font-size: 26px;
+}
+
+.sectionDescription {
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.tableWrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table caption {
+  padding-bottom: var(--space-3);
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.table th,
+.table td {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.actionsCell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 230px;
+}
+
+.actionsCell button {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  font-size: 13px;
+}
+
+.muted {
+  color: var(--color-muted);
+}
+
+.note {
+  margin-top: var(--space-3);
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+/* Metrics and credits use the same card and typography tokens as the sections. */
+.panel,
+.creditGrid {
+  min-width: 0;
+}
+
+.panelTitle {
+  margin-bottom: var(--space-4);
+  font-size: 20px;
+}
+
+.metricsList,
+.creditGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.metricsList > div,
+.creditGrid > div {
+  padding: var(--space-4);
+  background: var(--color-paper);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+
+.metricsList dt,
+.creditGrid dt {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.metricsList dd,
+.creditGrid dd {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.editor {
+  margin-top: var(--space-5);
+}
+
+.editorHeading {
+  margin-top: var(--space-5);
+  font-size: 20px;
+}
+
+.fieldRow {
+  max-width: 420px;
+  margin-top: var(--space-3);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+}
+
+.fieldset {
+  min-width: 0;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+
+.fieldset legend {
+  padding: 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.fieldset form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.subPanel {
+  min-width: 0;
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  background: var(--color-paper);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+
+.subPanel h3 {
+  font-size: 20px;
+}
+
+.subPanel form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+  margin-top: var(--space-4);
+}
+
+.list {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.auditItem {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(140px, 2fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.auditAction {
+  font-weight: 600;
+}
+
+.auditTarget {
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.auditMeta {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .rail {
+    position: static;
+  }
+
+  .railList {
+    flex-direction: row;
+    gap: var(--space-2);
+    overflow-x: auto;
+  }
+
+  .railLink {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: var(--space-4) var(--space-3) var(--space-8);
+  }
+
+  .pageHead h1 {
+    font-size: 26px;
+  }
+
+  .section {
+    padding: var(--space-4);
+  }
+
+  .table {
+    min-width: 560px;
+  }
+
+  .secretForm > :first-child {
+    flex-basis: 100%;
+  }
+
+  .auditItem {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}

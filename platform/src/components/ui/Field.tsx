@@ -12,10 +12,13 @@ export interface FieldProps {
 export default function Field({ id, label, hint, error, children }: FieldProps) {
   // Associate the visible hint/error with its control automatically: every
   // Field child is a single labelled input, select or textarea.
-  const describedBy =
-    [error ? `${id}-error` : null, hint ? `${id}-hint` : null]
-      .filter(Boolean)
-      .join(" ") || undefined;
+  // Only one description node is rendered: the error replaces the hint. Point
+  // aria-describedby at the node that actually exists in the DOM.
+  const describedBy = error
+    ? `${id}-error`
+    : hint
+      ? `${id}-hint`
+      : undefined;
   const control =
     describedBy && isValidElement<{ "aria-describedby"?: string }>(children)
       ? cloneElement(children, {
