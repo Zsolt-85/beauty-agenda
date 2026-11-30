@@ -47,6 +47,8 @@ export interface ReviewContext {
 export interface PortalNames {
   profiles: Map<string, string>;
   services: Map<string, string>;
+  /** Public profile slugs, so a thank-you page can link back to the profile. */
+  slugs: Map<string, string>;
 }
 
 /** A token with the wrong purpose is indistinguishable from an invalid one. */
@@ -100,7 +102,7 @@ export async function loadPublicReviews(): Promise<Review[]> {
 export async function loadPublicNames(): Promise<PortalNames> {
   const supabase = await getSupabaseServerClient();
   const [profiles, services] = await Promise.all([
-    supabase.from("profiles").select("id,business_name"),
+    supabase.from("profiles").select("id,business_name,slug"),
     supabase.from("services").select("id,name"),
   ]);
   if (profiles.error || services.error) {
@@ -110,6 +112,11 @@ export async function loadPublicNames(): Promise<PortalNames> {
     profiles: new Map(
       ((profiles.data ?? []) as Array<{ id: string; business_name: string }>).map(
         (row) => [row.id, row.business_name],
+      ),
+    ),
+    slugs: new Map(
+      ((profiles.data ?? []) as Array<{ id: string; slug: string }>).map(
+        (row) => [row.id, row.slug],
       ),
     ),
     services: new Map(

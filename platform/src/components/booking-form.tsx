@@ -10,7 +10,7 @@ import Field from "@/components/ui/Field";
 import Modal from "@/components/ui/Modal";
 import { BUSINESS_TIME_ZONE, type Slot } from "@/lib/availability";
 import type { Profile, Service } from "@/lib/db/types";
-import { formatDateTime } from "@/lib/format";
+import { businessDayKey, formatDateTime } from "@/lib/format";
 import { IMG } from "@/lib/images";
 import {
   interpolate,
@@ -26,17 +26,6 @@ interface Confirmation {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Stable numeric calendar keys; never shown to the user. */
-const DAY_KEY_FORMAT = new Intl.DateTimeFormat("en-CA", {
-  timeZone: BUSINESS_TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-function dayKey(value: Date | string): string {
-  return DAY_KEY_FORMAT.format(typeof value === "string" ? new Date(value) : value);
-}
 
 /**
  * The only client-side part of booking: it posts to the server route, never to
@@ -58,7 +47,7 @@ export default function BookingForm({
   const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
   const [startAt, setStartAt] = useState(slots[0]?.start ?? "");
   const [selectedDay, setSelectedDay] = useState(() =>
-    slots[0] ? dayKey(slots[0].start) : dayKey(new Date()),
+    slots[0] ? businessDayKey(slots[0].start) : businessDayKey(new Date()),
   );
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -75,11 +64,11 @@ export default function BookingForm({
   const { days, byDay, availableDays } = useMemo(() => {
     const grouped = new Map<string, Slot[]>();
     for (const slot of slots) {
-      const key = dayKey(slot.start);
+      const key = businessDayKey(slot.start);
       grouped.set(key, [...(grouped.get(key) ?? []), slot]);
     }
     const available = [...grouped.keys()].sort();
-    const todayKey = dayKey(new Date());
+    const todayKey = businessDayKey(new Date());
     const first = available[0];
     // Keep seven days in the strip and always include the first bookable one.
     const startKey =
@@ -89,7 +78,7 @@ export default function BookingForm({
     const strip: BookingDay[] = [];
     for (let index = 0; index < 7; index += 1) {
       const date = new Date(Date.parse(`${startKey}T00:00:00Z`) + index * DAY_MS);
-      const key = dayKey(date);
+      const key = businessDayKey(date);
       strip.push({
         date: key,
         weekday: formatDateTime(date, locale, { weekday: "short" }),
@@ -330,7 +319,7 @@ export default function BookingForm({
                   onChange={(event) => {
                     const start = event.target.value;
                     setStartAt(start);
-                    if (start) setSelectedDay(dayKey(start));
+                    if (start) setSelectedDay(businessDayKey(start));
                   }}
                   required
                 >

@@ -1,12 +1,27 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import styles from "@/app/register/page.module.css";
+import Alert from "@/components/ui/Alert";
+import Button from "@/components/ui/Button";
+import Field from "@/components/ui/Field";
+import { t, type Locale } from "@/lib/i18n/messages";
+
+/** Data values are stable API keys; only their labels are translated. */
+const CATEGORIES = [
+  "massage",
+  "nails",
+  "facial",
+  "reflexology",
+  "physiotherapy",
+  "brows",
+] as const;
 
 /**
  * Public provider registration form. Only identity/catalog data is collected:
  * the platform has no card, deposit, invoice or fee fields anywhere.
  */
-export default function ProviderForm() {
+export default function ProviderForm({ locale }: { locale: Locale }) {
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -36,68 +51,80 @@ export default function ProviderForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(body?.error ?? "Registration failed. Please try again.");
-      }
+      if (!response.ok) throw new Error("registration rejected");
       setSubmitted(true);
       element.reset();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Registration failed.");
+    } catch {
+      // Server errors stay in their own language; the UI never shows raw
+      // domain text as chrome.
+      setError(t(locale, "register.error.generic"));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <div>
-        <label htmlFor="businessName">Business name</label>
-        <input id="businessName" name="businessName" required />
+    <form className={styles.form} onSubmit={handleSubmit}>
+      <div className={styles.fields}>
+        <Field id="businessName" label={t(locale, "register.form.businessName")}>
+          <input id="businessName" name="businessName" autoComplete="organization" required />
+        </Field>
+        <Field id="ownerName" label={t(locale, "register.form.ownerName")}>
+          <input id="ownerName" name="ownerName" autoComplete="name" required />
+        </Field>
+        <Field
+          id="phone"
+          label={t(locale, "register.form.phone")}
+          hint={t(locale, "register.form.phone.hint")}
+        >
+          <input
+            id="phone"
+            name="phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            required
+          />
+        </Field>
+        <Field id="category" label={t(locale, "register.form.category")}>
+          <select id="category" name="category" defaultValue="" required>
+            <option value="" disabled>
+              {t(locale, "register.form.category.choose")}
+            </option>
+            {CATEGORIES.map((category) => (
+              <option key={category} value={category}>
+                {t(locale, `register.category.${category}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="city" label={t(locale, "register.form.city")}>
+          <input id="city" name="city" autoComplete="address-level2" required />
+        </Field>
+        <Field
+          id="proofUrl"
+          label={t(locale, "register.form.proofUrl")}
+          hint={t(locale, "register.form.proofUrl.hint")}
+        >
+          <input id="proofUrl" name="proofUrl" type="url" inputMode="url" required />
+        </Field>
+        <Field id="description" label={t(locale, "register.form.description")}>
+          <textarea id="description" name="description" rows={3} />
+        </Field>
       </div>
-      <div>
-        <label htmlFor="ownerName">Owner name</label>
-        <input id="ownerName" name="ownerName" required />
-      </div>
-      <div>
-        <label htmlFor="phone">Phone</label>
-        <input id="phone" name="phone" type="tel" required />
-      </div>
-      <div>
-        <label htmlFor="category">Category</label>
-        <select id="category" name="category" defaultValue="" required>
-          <option value="" disabled>
-            Choose a category
-          </option>
-          <option value="massage">Massage</option>
-          <option value="nails">Nails</option>
-          <option value="facial">Facial</option>
-          <option value="reflexology">Reflexology</option>
-          <option value="physiotherapy">Physiotherapy</option>
-          <option value="brows">Brows</option>
-        </select>
-      </div>
-      <div>
-        <label htmlFor="city">City</label>
-        <input id="city" name="city" required />
-      </div>
-      <div>
-        <label htmlFor="proofUrl">Proof URL</label>
-        <input id="proofUrl" name="proofUrl" type="url" required />
-      </div>
-      <div>
-        <label htmlFor="description">Description (optional)</label>
-        <textarea id="description" name="description" rows={3} />
-      </div>
-      <button type="submit" disabled={busy}>
-        Register
-      </button>
+
       {submitted && (
-        <p role="status">Registration submitted — your profile is pending approval.</p>
+        <Alert tone="success" role="status">
+          <span data-testid="register-success">{t(locale, "register.success")}</span>
+        </Alert>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <Alert tone="error" role="alert">{error}</Alert>}
+
+      <div className={styles.actions}>
+        <Button type="submit" disabled={busy}>
+          {t(locale, "register.form.submit")}
+        </Button>
+      </div>
     </form>
   );
 }

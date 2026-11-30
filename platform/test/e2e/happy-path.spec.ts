@@ -143,10 +143,12 @@ function withLocale(url: string): string {
 
 async function submitReview(page: Page, text: string): Promise<void> {
   await expect(page.getByTestId("review-form")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Submit review" })).toBeEnabled();
-  await page.getByLabel("Rating").selectOption("5");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("radio", { name: "5 stars" }).check();
   await page.getByLabel("Message").fill(text);
-  await page.getByRole("button", { name: "Submit review" }).click();
+  const submit = page.getByRole("button", { name: "Submit review" });
+  await expect(submit).toBeEnabled();
+  await submit.click();
   await expect(page.getByTestId("review-success")).toBeVisible();
 }
 

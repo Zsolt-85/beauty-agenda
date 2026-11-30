@@ -1,13 +1,36 @@
 import ReviewForm from "@/components/review-form";
 import SiteHeader from "@/components/site-header";
+import Alert from "@/components/ui/Alert";
 import { RouteError } from "@/lib/admin";
+import { BUSINESS_TIME_ZONE } from "@/lib/availability";
 import { loadPublicNames, loadReviewContext } from "@/lib/client-portal";
-import { DEFAULT_LOCALE, isLocale, t } from "@/lib/i18n/messages";
+import { formatDateTime } from "@/lib/format";
+import {
+  DEFAULT_LOCALE,
+  interpolate,
+  isLocale,
+  t,
+  type Locale,
+} from "@/lib/i18n/messages";
+import { localeHref } from "@/lib/links";
+import styles from "./page.module.css";
 
 export const dynamic = "force-dynamic";
 
 type Params = Promise<{ token: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/** Domain eligibility reasons are data; the page only renders translated keys. */
+const REASON_KEYS: Record<string, string> = {
+  "Only a completed booking can be reviewed.": "review.reason.notCompleted",
+  "Only the client who made the booking can review it.": "review.reason.notOwner",
+  "This booking already has a review.": "review.reason.alreadyReviewed",
+};
+
+function eligibilityText(reason: string, locale: Locale): string {
+  const key = REASON_KEYS[reason];
+  return t(locale, key ?? "review.notEligible");
+}
 
 /**
  * The token in the path is review-purpose only. Eligibility is checked here
@@ -27,6 +50,8 @@ export default async function ReviewPage({
   const search = await searchParams;
   const locale = isLocale(search.locale) ? search.locale : DEFAULT_LOCALE;
   const bookingId = typeof search.booking === "string" ? search.booking : undefined;
+  // Both the path token and ?booking= survive every language switch.
+  const headerParams: Record<string, string> = bookingId ? { booking: bookingId } : {};
 
   let context;
   let names;
@@ -41,28 +66,77 @@ export default async function ReviewPage({
         ? t(locale, "catalog.error")
         : t(locale, "my.invalidLink");
     return (
-      <main>
-        <SiteHeader locale={locale} pathname={`/review/${rawToken}`} />
-        <h1>{t(locale, "review.title")}</h1>
-        <p role="alert">{message}</p>
-      </main>
+      <>
+        <SiteHeader
+          locale={locale}
+          pathname={`/review/${rawToken}`}
+          params={headerParams}
+        />
+        <main className={styles.page}>
+          <h1>{t(locale, "review.title")}</h1>
+          <Alert tone="error" role="alert">{message}</Alert>
+        </main>
+      </>
     );
   }
 
-  const provider = names.profiles.get(context.booking.profile_id);
+  const profileName =
+    names.profiles.get(context.booking.profile_id) ?? t(locale, "my.name.unknown");
+  const serviceName =
+    names.services.get(context.booking.service_id) ?? t(locale, "my.service.unknown");
+  const slug = names.slugs.get(context.booking.profile_id);
+  const profileHref = slug
+    ? localeHref(`/p/${slug}`, locale)
+    : localeHref("/", locale);
 
   return (
-    <main data-testid="review-page">
-      <SiteHeader locale={locale} pathname={`/review/${rawToken}`} />
-      <h1>{t(locale, "review.title")}</h1>
-      {provider && <p>{provider}</p>}
-      {context.eligibility.eligible ? (
-        <ReviewForm token={rawToken} bookingId={context.booking.id} locale={locale} />
-      ) : (
-        <p data-testid="review-not-eligible">
-          {t(locale, "review.notEligible")} {context.eligibility.reason}
-        </p>
-      )}
-    </main>
+    <>
+      <SiteHeader
+        locale={locale}
+        pathname={`/review/${rawToken}`}
+        params={headerParams}
+      />
+      <main className={styles.page} data-testid="review-page">
+        <h1>{t(locale, "review.title")}</h1>
+        <section
+          className={styles.context}
+          aria-labelledby="review-context-heading"
+          data-testid="review-context"
+        >
+          <h2 id="review-context-heading">{t(locale, "review.appointment")}</h2>
+          <dl className={styles.summary}>
+            <div>
+              <dt>{t(locale, "booking.confirmation.provider")}</dt>
+              <dd>{profileName}</dd>
+            </div>
+            <div>
+              <dt>{t(locale, "booking.confirmation.service")}</dt>
+              <dd>{serviceName}</dd>
+            </div>
+            <div>
+              <dt>{t(locale, "booking.confirmation.when")}</dt>
+              <dd>{formatDateTime(context.booking.start_at, locale)}</dd>
+            </div>
+          </dl>
+          <p className={styles.timezone}>
+            {interpolate(t(locale, "booking.timezone"), { zone: BUSINESS_TIME_ZONE })}
+          </p>
+        </section>
+        {context.eligibility.eligible ? (
+          <ReviewForm
+            token={rawToken}
+            bookingId={context.booking.id}
+            locale={locale}
+            profileHref={profileHref}
+          />
+        ) : (
+          <Alert tone="info" role="status">
+            <p data-testid="review-not-eligible">
+              {eligibilityText(context.eligibility.reason, locale)}
+            </p>
+          </Alert>
+        )}
+      </main>
+    </>
   );
 }

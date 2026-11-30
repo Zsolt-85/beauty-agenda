@@ -1,0 +1,84 @@
+.page {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 0 var(--space-5) calc(var(--space-8) + var(--space-6));
+}
+
+.back {
+  display: inline-block;
+  margin-top: var(--space-5);
+  font-size: 14px;
+}
+
+.page h1 {
+  margin-top: var(--space-5);
+  font-size: clamp(32px, 4vw, 48px);
+}
+
+.timezone {
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.section {
+  margin-top: var(--space-6);
+}
+
+.section h2 {
+  font-size: 26px;
+}
+
+.list {
+  display: grid;
+  gap: var(--space-4);
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+
+.card {
+  padding: var(--space-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cardTitle {
+  font-size: 20px;
+}
+
+.when {
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+}
+
+.findLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 0 var(--space-4) calc(var(--space-8) + var(--space-6));
+  }
+
+  .card {
+    padding: var(--space-4);
+  }
+
+  .cardHead {
+    flex-direction: column;
+  }
+}

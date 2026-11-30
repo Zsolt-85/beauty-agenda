@@ -9,6 +9,13 @@ const adminHeaders = { "x-admin-secret": ADMIN_SECRET };
 const serviceHeaders = { apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}` };
 const REVIEW_EXPIRES = new Date("2030-01-01T00:00:00.000Z");
 
+// Every case starts from the same seeded availability, so booking and
+// rescheduling cases can never exhaust a shared slot supply.
+test.beforeEach(async ({ request }) => {
+  const response = await request.post(`${REST_BASE}/__e2e/reset`);
+  expect(response.status(), "fixture reset").toBe(200);
+});
+
 interface AdminPayload {
   profiles: Array<{ id: string; slug: string; business_name: string; status: string }>;
   services: Array<{ id: string; profile_id: string; name: string }>;
@@ -150,13 +157,18 @@ function tokenInPath(url: string): string {
   return token!;
 }
 
+function localeLink(page: Page, name: string) {
+  return page.getByTestId("language-switcher").getByRole("link", { name });
+}
+
 async function submitReview(page: Page, rating: string, text: string) {
   await expect(page.getByTestId("review-form")).toBeVisible();
-  // The submit button is disabled until React hydrates; filling before then
-  // would be overwritten by the initial controlled-value render.
-  await expect(page.getByRole("button", { name: "Submit review" })).toBeEnabled();
-  await page.getByLabel("Rating").selectOption(rating);
+  // Filling before hydration would be overwritten by the initial controlled
+  // render; the submit button is legitimately disabled until a star is chosen.
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("radio", { name: `${rating} stars` }).check();
   await page.getByLabel("Message").fill(text);
+  await expect(page.getByRole("button", { name: "Submit review" })).toBeEnabled();
   const [apiResponse] = await Promise.all([
     page.waitForResponse((response) => response.url().includes("/api/reviews")),
     page.getByRole("button", { name: "Submit review" }).click(),
@@ -245,10 +257,15 @@ test("a client with only a confirmed booking cannot submit a review", async ({
   await page.goto(
     `/review/${token}?booking=${booking.bookingId}&locale=en`,
   );
-  await expect(page.getByTestId("review-not-eligible")).toContainText(
-    /only review a completed booking/i,
-  );
+  const reason = page.getByTestId("review-not-eligible");
+  await expect(reason).toContainText(/completed booking/i);
+  await expect(reason).not.toContainText("Only a completed booking can be reviewed.");
   await expect(page.getByTestId("review-form")).toHaveCount(0);
+
+  // The raw domain reason is mapped to a translated key on language switch.
+  await localeLink(page, "HU").click();
+  await expect(reason).toContainText(/befejezett foglalás/i);
+  await expect(reason).not.toContainText(/completed booking/i);
 
   const denied = await request.post("/api/reviews", {
     data: {
@@ -314,4 +331,164 @@ test("a malformed percent escape in a review link never becomes a 500", async ({
   // now uses the already-decoded param directly. Neither path may 500.
   const response = await page.goto("/review/%ZZ?locale=en");
   expect(response?.status(), "a bad token must not 500").toBeLessThan(500);
+});
+
+test("switching language keeps the signed token and booking on /my and /review", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+  const booking = await book(
+    request,
+    bookingBody(profile.id, service.id, startAt, "0771 010 404"),
+  );
+  await completeBooking(request, booking.bookingId);
+
+  await page.goto(withLocale(booking.signedLink));
+  await expect(page.getByRole("heading", { name: "My bookings" })).toBeVisible();
+  await expect(page.getByTestId("my-booking")).toContainText("Completed");
+
+  const signedToken = new URL(booking.signedLink).searchParams.get("token");
+  expect(signedToken, "the portal link must carry a signed token").toBeTruthy();
+  const myHuHref = await localeLink(page, "HU").getAttribute("href");
+  expect(myHuHref).toContain(`token=${encodeURIComponent(signedToken!)}`);
+  await localeLink(page, "HU").click();
+  await expect(page).toHaveURL(/locale=hu/);
+  await expect(page).toHaveURL(/token=/);
+  await expect(page.getByRole("heading", { name: "A foglalásaim" })).toBeVisible();
+  await expect(page.getByTestId("my-booking")).toBeVisible();
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+
+  await page.getByTestId("review-link").click();
+  await expect(page.getByTestId("review-form")).toBeVisible();
+  await expect(page.getByTestId("review-context")).toContainText(
+    "Restore by Maya",
+  );
+  const reviewUrl = new URL(page.url());
+  expect(reviewUrl.searchParams.get("booking")).toBe(booking.bookingId);
+  const pathToken = tokenInPath(page.url());
+  const reviewEnHref = await localeLink(page, "EN").getAttribute("href");
+  expect(reviewEnHref).toContain(`booking=${booking.bookingId}`);
+  expect(reviewEnHref).toContain(pathToken);
+
+  await localeLink(page, "EN").click();
+  const after = new URL(page.url());
+  expect(after.pathname).toBe(reviewUrl.pathname);
+  expect(after.searchParams.get("booking")).toBe(booking.bookingId);
+  expect(after.searchParams.get("locale")).toBe("en");
+  await expect(page.getByTestId("review-form")).toBeVisible();
+  await expect(page.getByTestId("review-not-eligible")).toHaveCount(0);
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+});
+
+test("the review form is a keyboard-operable star group with a live 10-character counter", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+  const booking = await book(
+    request,
+    bookingBody(profile.id, service.id, startAt, "0771 010 505"),
+  );
+  await completeBooking(request, booking.bookingId);
+  await page.goto(withLocale(booking.signedLink));
+  await page.getByTestId("review-link").click();
+  await page.waitForLoadState("networkidle");
+
+  const stars = page.getByRole("radio");
+  await expect(stars).toHaveCount(5);
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(page.locator("select")).toHaveCount(0);
+
+  await stars.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "2 stars" })).toBeChecked();
+
+  const counter = page.getByTestId("review-counter");
+  const submit = page.getByRole("button", { name: "Submit review" });
+  await expect(counter).toContainText("0/10");
+  await expect(submit).toBeDisabled();
+  await page.getByLabel("Message").fill("Too short");
+  await expect(counter).toContainText("9/10");
+  await expect(submit).toBeDisabled();
+
+  const message = "Great session, thank you.";
+  await page.getByLabel("Message").fill(message);
+  await expect(counter).toContainText(`${message.length}/10`);
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByTestId("review-success")).toBeVisible();
+  await expect(
+    page
+      .getByTestId("review-success")
+      .getByRole("link", { name: "View profile" }),
+  ).toHaveAttribute("href", /\/p\/restore-by-maya\?locale=en/);
+});
+
+test("the portal confirms cancellation and reschedules with the shared pickers", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+  const booking = await book(
+    request,
+    bookingBody(profile.id, service.id, startAt, "0771 010 606"),
+  );
+  await page.goto(withLocale(booking.signedLink));
+
+  const controls = page
+    .getByTestId("my-booking")
+    .filter({ hasText: "Restore by Maya" })
+    .getByTestId("booking-controls");
+  await controls.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    controls.getByRole("button", { name: "Confirm cancellation" }),
+  ).toBeVisible();
+  await controls.getByRole("button", { name: "Keep booking" }).click();
+  await expect(
+    controls.getByRole("button", { name: "Confirm cancellation" }),
+  ).toHaveCount(0);
+
+  let rows = await restRows<BookingRow>(request, "bookings");
+  expect(rows.find((row) => row.id === booking.bookingId)!.status).toBe(
+    "confirmed",
+  );
+
+  await controls.getByRole("button", { name: "Reschedule", exact: true }).click();
+  await expect(controls.getByTestId("day-strip")).toBeVisible();
+  await expect(controls.getByTestId("slot-list")).toBeVisible();
+  await controls.getByTestId("booking-slot-row").first().click();
+  const [patched] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/bookings/${booking.bookingId}`) &&
+        response.request().method() === "PATCH",
+    ),
+    controls.getByRole("button", { name: "Confirm reschedule" }).click(),
+  ]);
+  expect(patched.ok(), await patched.text()).toBe(true);
+
+  rows = await restRows<BookingRow>(request, "bookings");
+  expect(rows.find((row) => row.id === booking.bookingId)!.status).toBe(
+    "cancelled",
+  );
+  expect(
+    rows.find(
+      (row) =>
+        row.status === "confirmed" &&
+        row.client_id === booking.clientId &&
+        row.profile_id === profile.id &&
+        row.start_at !== startAt,
+    ),
+    "a confirmed replacement booking must exist",
+  ).toBeDefined();
 });

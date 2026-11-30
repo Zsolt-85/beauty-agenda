@@ -86,6 +86,24 @@ test("admin actions require the shared secret and registration validates the pho
   expect((await badPhone.json()).error).toMatch(/Romanian mobile/i);
 });
 
+test("the registration screen has localized chrome, a tel phone and a proof example", async ({
+  page,
+}) => {
+  await page.goto("/register?locale=en");
+  await expect(page.getByRole("banner")).toBeVisible();
+  await expect(page.getByTestId("language-switcher")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Become a provider",
+  );
+  await expect(page.getByText(/stays private until an admin approves it/i)).toBeVisible();
+
+  const phone = page.getByLabel("Phone");
+  await expect(phone).toHaveAttribute("type", "tel");
+  await expect(phone).toHaveAttribute("aria-describedby", /phone-hint/);
+  await expect(page.getByText(/Instagram or Facebook/i)).toBeVisible();
+  await expect(page.getByLabel(/card|payment|invoice|deposit|fee/i)).toHaveCount(0);
+});
+
 test("registration is pending and invisible until an admin approves it", async ({
   page,
   request,
@@ -93,7 +111,7 @@ test("registration is pending and invisible until an admin approves it", async (
   const businessName = "Test Massage Oradea";
 
   // Public registration form: phone and proof URL are exactly as specified.
-  await page.goto("/register");
+  await page.goto("/register?locale=en");
   await expect(page.getByLabel(/card|payment|invoice|deposit|fee/i)).toHaveCount(0);
   await page.getByLabel("Business name").fill(businessName);
   await page.getByLabel("Owner name").fill("Test Owner");
@@ -101,8 +119,16 @@ test("registration is pending and invisible until an admin approves it", async (
   await page.getByLabel("Category").selectOption("massage");
   await page.getByLabel("City").fill("Oradea");
   await page.getByLabel("Proof URL").fill("https://example.com/proof.pdf");
-  await page.getByRole("button", { name: "Register" }).click();
-  await expect(page.getByText(/pending approval/i)).toBeVisible();
+  await page.getByRole("button", { name: "Submit registration" }).click();
+
+  // The success state names the next step (manual review, then approval) and
+  // never invents a response-time promise.
+  const success = page.getByTestId("register-success");
+  await expect(success).toBeVisible();
+  await expect(success).toContainText(/approval/i);
+  await expect(success).not.toContainText(
+    /\b\d+\s*(?:business\s+)?(?:days?|hours?|weeks?)\b/i,
+  );
 
   // The stored row exists but is pending, with a normalized E.164 phone.
   let state = await adminState(request);

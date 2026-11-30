@@ -1,25 +1,33 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { t, type Locale } from "@/lib/i18n/messages";
+import StarRating from "@/components/StarRating";
+import Alert from "@/components/ui/Alert";
+import Button from "@/components/ui/Button";
+import Field from "@/components/ui/Field";
+import { interpolate, t, type Locale } from "@/lib/i18n/messages";
+import styles from "@/app/review/[token]/page.module.css";
 
-const RATINGS = [5, 4, 3, 2, 1];
+const MIN_MESSAGE = 10;
 
 /**
  * The only client-side part of reviewing: it posts to the server route, which
  * re-checks the signed token and eligibility. There is no delete control —
- * verified reviews are permanent on the platform.
+ * verified reviews are permanent on the platform. The 10-character minimum is
+ * a client-side guard only; the API is unchanged.
  */
 export default function ReviewForm({
   token,
   bookingId,
   locale,
+  profileHref,
 }: {
   token: string;
   bookingId: string;
   locale: Locale;
+  profileHref: string;
 }) {
-  const [rating, setRating] = useState("5");
+  const [rating, setRating] = useState<number | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -29,20 +37,19 @@ export default function ReviewForm({
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
 
+  const length = text.trim().length;
+  const tooShort = text.length > 0 && length < MIN_MESSAGE;
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (rating === null || length < MIN_MESSAGE) return;
     setBusy(true);
     setError(null);
     try {
       const response = await fetch("/api/reviews", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          token,
-          bookingId,
-          rating: Number(rating),
-          text,
-        }),
+        body: JSON.stringify({ token, bookingId, rating, text }),
       });
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
@@ -59,41 +66,62 @@ export default function ReviewForm({
 
   if (done) {
     return (
-      <p data-testid="review-success" role="status">
-        {t(locale, "review.thanks")}
-      </p>
+      <section className={styles.success} data-testid="review-success" role="status">
+        <Alert tone="success">{t(locale, "review.thanks")}</Alert>
+        <a className={styles.findLink} href={profileHref}>
+          {t(locale, "review.profileLink")}
+        </a>
+      </section>
     );
   }
 
   return (
-    <form data-testid="review-form" onSubmit={submit}>
+    <form className={styles.form} data-testid="review-form" onSubmit={submit}>
       <div>
-        <label htmlFor="review-rating">{t(locale, "review.rating")}</label>
-        <select
-          id="review-rating"
-          value={rating}
-          onChange={(event) => setRating(event.target.value)}
-          required
-        >
-          {RATINGS.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
+        <p className={styles.label}>{t(locale, "review.rating")}</p>
+        <StarRating value={rating} onChange={setRating} locale={locale} />
       </div>
-      <div>
-        <label htmlFor="review-text">{t(locale, "review.text")}</label>
+      <Field
+        id="review-text"
+        label={t(locale, "review.text")}
+        hint={interpolate(t(locale, "review.text.hint"), {
+          min: String(MIN_MESSAGE),
+        })}
+        error={
+          tooShort
+            ? interpolate(t(locale, "review.text.short"), {
+                min: String(MIN_MESSAGE),
+              })
+            : undefined
+        }
+      >
         <textarea
           id="review-text"
+          rows={4}
           value={text}
+          aria-invalid={tooShort}
           onChange={(event) => setText(event.target.value)}
         />
+      </Field>
+      <p className={styles.counter} data-testid="review-counter" aria-live="polite">
+        {interpolate(t(locale, "review.counter"), {
+          count: String(length),
+          min: String(MIN_MESSAGE),
+        })}
+      </p>
+      {error && (
+        <Alert tone="error" role="alert">
+          {error}
+        </Alert>
+      )}
+      <div className={styles.actions}>
+        <Button
+          type="submit"
+          disabled={busy || !hydrated || rating === null || length < MIN_MESSAGE}
+        >
+          {t(locale, "review.submit")}
+        </Button>
       </div>
-      {error && <p role="alert">{error}</p>}
-      <button type="submit" disabled={busy || !hydrated}>
-        {t(locale, "review.submit")}
-      </button>
     </form>
   );
 }

@@ -15,6 +15,18 @@ const DEFAULT_OPTIONS: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
 };
 
+const DAY_KEY_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Stable business-zone `YYYY-MM-DD` key for grouping slots; never displayed. */
+export function businessDayKey(date: Date | string): string {
+  return DAY_KEY_FORMAT.format(typeof date === "string" ? new Date(date) : date);
+}
+
 /** One localised date/time formatter for every surface. */
 export function formatDateTime(
   date: Date | string,
