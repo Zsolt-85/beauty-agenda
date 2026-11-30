@@ -5,6 +5,7 @@ import {
   t,
   type Locale,
 } from "@/lib/i18n/messages";
+import { localeHref } from "@/lib/links";
 import BottomNav from "./BottomNav";
 import styles from "./site-header.module.css";
 
@@ -23,26 +24,23 @@ export default function SiteHeader({
   pathname?: string;
   params?: Record<string, string>;
 }) {
-  const linkFor = (target: Locale) => {
-    const query = new URLSearchParams(params);
-    query.set("locale", target);
-    return `${pathname}?${query.toString()}`;
-  };
+  const languageHref = (target: Locale) =>
+    localeHref(pathname, target, params);
 
   return (
     <>
       <header className={styles.header}>
         <a
           className={styles.wordmark}
-          href={`/?locale=${locale}`}
+          href={localeHref("/", locale)}
           aria-label={wordmark()}
         >
           <span className={styles.first}>{BRAND.first}</span>
           <span className={styles.last}>{BRAND.last}</span>
         </a>
         <nav className={styles.nav} aria-label={t(locale, "nav.main")}>
-          <a href={`/?locale=${locale}`}>{t(locale, "nav.catalog")}</a>
-          <a href={`/register?locale=${locale}`}>{t(locale, "nav.register")}</a>
+          <a href={localeHref("/", locale)}>{t(locale, "nav.catalog")}</a>
+          <a href={localeHref("/register", locale)}>{t(locale, "nav.register")}</a>
         </nav>
         <nav
           className={styles.langs}
@@ -53,7 +51,7 @@ export default function SiteHeader({
             <a
               key={target}
               className={styles.lang}
-              href={linkFor(target)}
+              href={languageHref(target)}
               hrefLang={target}
               aria-current={target === locale ? "page" : undefined}
             >

@@ -1,5 +1,8 @@
-import ProviderCard from "@/components/provider-card";
+import CategoryChips from "@/components/CategoryChips";
+import ProviderCard from "@/components/ProviderCard";
 import SiteHeader, { countLabel } from "@/components/site-header";
+import Button from "@/components/ui/Button";
+import EmptyState from "@/components/ui/EmptyState";
 import {
   averageRating,
   groupByProfile,
@@ -7,7 +10,9 @@ import {
   matchesFilters,
   sortByRelevance,
 } from "@/lib/catalog";
+import { IMG } from "@/lib/images";
 import { DEFAULT_LOCALE, isLocale, t } from "@/lib/i18n/messages";
+import styles from "./page.module.css";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +41,7 @@ export default async function HomePage({
     data = await loadCatalog();
   } catch {
     return (
-      <main>
+      <main className={styles.page}>
         <SiteHeader locale={locale} params={headerParams} />
         <h1>{t(locale, "catalog.title")}</h1>
         <p role="alert">{t(locale, "catalog.error")}</p>
@@ -50,53 +55,100 @@ export default async function HomePage({
     { category, city },
   );
   const servicesByProfile = groupByProfile(data.services);
-
+  const reviewsByProfile = groupByProfile(data.reviews);
   const categories = [...new Set(data.profiles.map((profile) => profile.category))].sort();
 
   return (
-    <main>
+    <main className={styles.page}>
       <SiteHeader locale={locale} params={headerParams} />
-      <h1>{t(locale, "catalog.title")}</h1>
-      <p>{t(locale, "catalog.subtitle")}</p>
 
-      <form role="search" method="get" data-testid="catalog-filters">
-        <input type="hidden" name="locale" value={locale} />
+      <section className={styles.hero}>
         <div>
-          <label htmlFor="category-filter">{t(locale, "catalog.filter.category")}</label>
-          <select id="category-filter" name="category" defaultValue={category}>
-            <option value="">{t(locale, "catalog.filter.all")}</option>
-            {categories.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
+          <h1 className={styles.heroTitle}>{t(locale, "catalog.hero.title")}</h1>
+          <p className={styles.heroSub}>{t(locale, "catalog.hero.subtitle")}</p>
+
+          <form
+            id="catalog-filters"
+            role="search"
+            method="get"
+            data-testid="catalog-filters"
+            className={styles.search}
+          >
+            <input type="hidden" name="locale" value={locale} />
+            <div className={styles.segment}>
+              <label htmlFor="category-filter">{t(locale, "catalog.filter.category")}</label>
+              <select id="category-filter" name="category" defaultValue={category}>
+                <option value="">{t(locale, "catalog.filter.all")}</option>
+                {categories.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+              <span className={styles.hint}>{t(locale, "catalog.search.serviceHint")}</span>
+            </div>
+            <div className={styles.segment}>
+              <label htmlFor="city-filter">{t(locale, "catalog.filter.city")}</label>
+              <input
+                id="city-filter"
+                name="city"
+                defaultValue={city}
+                placeholder={t(locale, "catalog.search.cityHint")}
+              />
+              <span className={styles.hint}>{t(locale, "catalog.search.cityHint")}</span>
+            </div>
+            <Button type="submit" className={styles.searchButton}>
+              {t(locale, "catalog.filter.submit")}
+            </Button>
+          </form>
         </div>
-        <div>
-          <label htmlFor="city-filter">{t(locale, "catalog.filter.city")}</label>
-          <input id="city-filter" name="city" defaultValue={city} />
-        </div>
-        <button type="submit">{t(locale, "catalog.filter.submit")}</button>
-      </form>
+        <img
+          className={styles.heroImage}
+          src={IMG.hero}
+          alt={t(locale, "catalog.hero.imageAlt")}
+          width={640}
+          height={480}
+          fetchPriority="high"
+        />
+      </section>
+
+      <CategoryChips
+        values={categories}
+        selected={category}
+        locale={locale}
+        params={city ? { city } : {}}
+      />
 
       {data.profiles.length === 0 ? (
-        <p role="status" data-testid="catalog-empty">
-          {t(locale, "catalog.empty")}
-        </p>
+        <div data-testid="catalog-empty">
+          <EmptyState
+            title={t(locale, "catalog.empty")}
+            description={t(locale, "catalog.empty.next")}
+          />
+        </div>
       ) : visible.length === 0 ? (
-        <p role="status" data-testid="catalog-no-matches">
-          {t(locale, "catalog.noMatches")}
-        </p>
+        <div data-testid="catalog-no-matches">
+          <EmptyState
+            title={t(locale, "catalog.noMatches")}
+            description={t(locale, "catalog.noMatches.next")}
+          />
+        </div>
       ) : (
         <>
-          <p data-testid="catalog-count">{countLabel(locale, visible.length)}</p>
-          <ul data-testid="catalog-grid">
+          <div className={styles.resultsBar}>
+            <p className={styles.count} data-testid="catalog-count">
+              {countLabel(locale, visible.length)}
+            </p>
+            <p className={styles.resultsNote}>{t(locale, "catalog.subtitle")}</p>
+          </div>
+          <ul className={styles.grid} data-testid="catalog-grid">
             {visible.map((profile) => (
               <ProviderCard
                 key={profile.id}
                 profile={profile}
                 services={servicesByProfile.get(profile.id) ?? []}
                 rating={averageRating(data.reviews, profile.id)}
+                reviewCount={reviewsByProfile.get(profile.id)?.length ?? 0}
                 locale={locale}
               />
             ))}
