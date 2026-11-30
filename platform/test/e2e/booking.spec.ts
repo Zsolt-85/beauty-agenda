@@ -1,4 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { formatDateTime } from "../../src/lib/format";
+import { t } from "../../src/lib/i18n/messages";
 
 const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "e2e-admin-secret";
 const SERVICE_KEY =
@@ -15,7 +17,13 @@ interface AdminRow {
 
 interface AdminPayload {
   profiles: AdminRow[];
-  services: Array<{ id: string; profile_id: string; name: string; duration_min: number }>;
+  services: Array<{
+    id: string;
+    profile_id: string;
+    name: string;
+    duration_min: number;
+    price_display: string;
+  }>;
   availabilityRules: Array<{
     profile_id: string;
     weekday: number;
@@ -127,6 +135,31 @@ function tokenFrom(signedLink: string): string {
   return token!;
 }
 
+/** Each test starts with the same seeded availability, whatever the date. */
+test.beforeEach(async ({ request }) => {
+  const response = await request.post(`${REST_BASE}/__e2e/reset`);
+  expect(response.status(), "reset harness fixtures").toBe(200);
+});
+
+async function focusedInside(page: Page, selector: string): Promise<boolean> {
+  return page.evaluate(
+    (target) => Boolean(document.activeElement?.closest(target)),
+    selector,
+  );
+}
+
+/** Resolve a design token to the computed color the browser actually paints. */
+async function tokenColor(page: Page, token: string): Promise<string> {
+  return page.evaluate((name) => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = `var(${name})`;
+    document.body.appendChild(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  }, token);
+}
+
 function bookingBody(
   profileId: string,
   serviceId: string,
@@ -161,9 +194,21 @@ test("a client books a generated slot and receives a signed link and complementa
   await page.getByLabel("Phone").fill("0770 441 923");
   await page.getByRole("button", { name: "Confirm booking" }).click();
 
-  await expect(page.getByTestId("booking-confirmation")).toContainText(
-    /appointment is confirmed/i,
-  );
+  const confirmation = page.getByTestId("booking-confirmation");
+  await expect(confirmation).toContainText(/appointment is confirmed/i);
+  await expect(confirmation).toHaveAttribute("aria-live", "polite");
+  await expect(confirmation).toContainText(profile.business_name);
+  await expect(confirmation).toContainText(service.name);
+  await expect(confirmation).toContainText(formatDateTime(startAt, "en"));
+  await expect(confirmation).toContainText(t("en", "booking.confirmation.pay"));
+  expect(
+    await focusedInside(page, '[data-testid="booking-confirmation"]'),
+    "focus moves into the confirmation",
+  ).toBe(true);
+  const copy = confirmation.getByRole("button", { name: t("en", "booking.copy") });
+  await expect(copy).toBeVisible();
+  await copy.click();
+  await expect(confirmation).toContainText(t("en", "booking.copied"));
   const link = page.getByTestId("booking-signed-link");
   await expect(link).toBeVisible();
   expect(await link.getAttribute("href")).toContain("token=");
@@ -184,6 +229,64 @@ test("a client books a generated slot and receives a signed link and complementa
   expect(row!.status).toBe("confirmed");
   expect(row!.service_id).toBe(service.id);
   expect(tokenFrom(await link.getAttribute("href") ?? "")).toBeTruthy();
+});
+
+test("the booking dialog is a 560px modal that moves and restores focus", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+
+  await page.goto(`/book/${profile.id}?locale=en`);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute("aria-modal", "true");
+  expect((await dialog.boundingBox())?.width, "the dialog is 560px wide").toBe(560);
+
+  const backdropColor = await dialog
+    .locator("..")
+    .evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(backdropColor, "the backdrop is dimmed with the design token").toBe(
+    await tokenColor(page, "--color-backdrop"),
+  );
+  expect(await focusedInside(page, '[role="dialog"]')).toBe(true);
+
+  // Single-service booking: no inert "add another service" affordance.
+  await expect(
+    page.getByRole("button", { name: /add another|another service/i }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel(/card|payment|invoice|deposit|fee/i)).toHaveCount(0);
+
+  await expect(page.getByTestId("day-strip")).toBeVisible();
+  const selected = page.getByTestId("booking-day-selected");
+  await expect(selected).toHaveCount(1);
+  const circleColor = await selected.evaluate(
+    (node) => getComputedStyle(node).backgroundColor,
+  );
+  expect(circleColor, "the selected day is a pine circle").toBe(
+    await tokenColor(page, "--color-primary"),
+  );
+
+  await expect(page.getByTestId("booking-timezone")).toBeVisible();
+  await expect(page.getByTestId("booking-slot-row").first()).toContainText(
+    service.price_display,
+  );
+
+  const phone = page.getByLabel("Phone");
+  await expect(phone).toHaveAttribute("type", "tel");
+  await expect(phone).toHaveAttribute("inputmode", "tel");
+
+  const trigger = page.getByTestId("booking-open");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  expect(await focusedInside(page, '[role="dialog"]')).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger, "closing returns focus to the trigger").toBeFocused();
 });
 
 test("two concurrent requests for one slot yield exactly one booking and one 409", async ({

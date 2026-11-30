@@ -4,6 +4,8 @@ import SiteHeader from "@/components/site-header";
 import { loadBookingPreview } from "@/lib/bookings";
 import { complementaryProfiles, groupByProfile, loadCatalog } from "@/lib/catalog";
 import { DEFAULT_LOCALE, isLocale, t } from "@/lib/i18n/messages";
+import { localeHref } from "@/lib/links";
+import styles from "./page.module.css";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +14,8 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 /**
  * Booking starts from the public catalog view (anon client, RLS) and adds a
  * server-only availability preview: only slot times are sent to the browser,
- * never another client's booking or phone number.
+ * never another client's booking or phone number. The route stays standalone;
+ * the dialog shape is rendered by the shared Modal primitive.
  */
 export default async function BookingPage({
   params,
@@ -34,7 +37,7 @@ export default async function BookingPage({
     ]);
   } catch {
     return (
-      <main>
+      <main className={styles.page}>
         <SiteHeader locale={locale} pathname={`/book/${profileId}`} />
         <p role="alert">{t(locale, "catalog.error")}</p>
       </main>
@@ -48,13 +51,12 @@ export default async function BookingPage({
   const suggestions = complementaryProfiles(profile, data);
 
   return (
-    <main>
+    <main className={styles.page}>
       <SiteHeader locale={locale} pathname={`/book/${profileId}`} />
-      <a href={`/p/${profile.slug}?locale=${locale}`}>
+      <h1 className={styles.heading}>{t(locale, "booking.title")}</h1>
+      <a className={styles.back} href={localeHref(`/p/${profile.slug}`, locale)}>
         ← {t(locale, "booking.back")}
       </a>
-      <h1>{t(locale, "booking.title")}</h1>
-      <p>{profile.business_name}</p>
       <BookingForm
         profile={profile}
         services={services}

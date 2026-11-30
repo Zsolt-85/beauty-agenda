@@ -105,6 +105,10 @@ const MAYA_BROCHURE = {
   ],
 };
 
+// Seed fixtures are restored by `/__e2e/reset`, so date-dependent slot supply
+// is identical for every test that books.
+function seedFixtures() {
+  rowsByTable.clear();
 table("profiles").push(
   {
     id: "a0000000-0000-4000-8000-000000000001",
@@ -232,6 +236,8 @@ table("complementary_services").push(
   { category: "nails", suggested_category: "facial" },
   { category: "nails", suggested_category: "brows" },
 );
+}
+seedFixtures();
 
 function send(res, status, body) {
   const payload = JSON.stringify(body);
@@ -589,6 +595,12 @@ async function handleControl(req, res) {
 
 const mock = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  if (url.pathname === "/__e2e/reset") {
+    seedFixtures();
+    failCompleteNext = false;
+    send(res, 200, { reset: true });
+    return;
+  }
   if (url.pathname === "/__e2e/control") {
     handleControl(req, res).catch((error) => {
       send(res, 500, { message: String(error) });
