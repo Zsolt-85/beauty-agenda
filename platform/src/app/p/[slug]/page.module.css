@@ -1,0 +1,152 @@
+.page {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 var(--space-5) var(--space-8);
+}
+
+.back {
+  display: inline-block;
+  margin-top: var(--space-5);
+  font-size: 14px;
+}
+
+.mosaic {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: repeat(2, 130px);
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-line) 40%, var(--color-surface));
+}
+
+.mosaic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mosaic img:first-child {
+  grid-row: span 2;
+}
+
+.imageNote {
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.name {
+  margin-top: var(--space-5);
+  font-size: clamp(32px, 3.4vw, 48px);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  color: var(--color-muted);
+}
+
+.description {
+  margin-top: var(--space-4);
+  font-size: 16px;
+}
+
+.brochure {
+  margin-top: var(--space-6);
+  padding: var(--space-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.brochure h2 {
+  font-size: 26px;
+}
+
+.kicker {
+  margin-bottom: var(--space-3);
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+
+.chips li {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  font-size: 14px;
+}
+
+.details {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+
+.details li {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-line);
+  font-size: 14px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+  margin-top: var(--space-7);
+}
+
+.main {
+  min-width: 0;
+}
+
+.main section h2 {
+  font-size: 26px;
+}
+
+.lead {
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 1023px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page {
+    padding-bottom: calc(var(--space-8) + var(--space-6));
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 0 var(--space-4) calc(var(--space-8) + var(--space-6));
+  }
+
+  .mosaic {
+    grid-template-columns: 1.4fr 1fr;
+    grid-template-rows: repeat(2, 100px);
+  }
+
+  .brochure {
+    padding: var(--space-4);
+  }
+}

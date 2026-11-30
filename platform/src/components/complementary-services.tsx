@@ -1,5 +1,7 @@
 import type { Profile } from "@/lib/db/types";
 import { interpolate, t, type Locale } from "@/lib/i18n/messages";
+import { localeHref } from "@/lib/links";
+import styles from "./complementary-services.module.css";
 
 /**
  * The discovery surface, framed as the originating provider's recommendation.
@@ -20,20 +22,20 @@ export default function ComplementaryServices({
   titleKey?: string;
 }) {
   return (
-    <section aria-labelledby="complementary-heading">
+    <section className={styles.section} aria-labelledby="complementary-heading">
       <h2 id="complementary-heading">
         {interpolate(t(locale, titleKey), {
           provider: profile.business_name,
         })}
       </h2>
-      <p>{t(locale, "profile.complementary.note")}</p>
+      <p className={styles.note}>{t(locale, "profile.complementary.note")}</p>
       {suggestions.length === 0 ? (
-        <p>{t(locale, "profile.complementary.empty")}</p>
+        <p className={styles.note}>{t(locale, "profile.complementary.empty")}</p>
       ) : (
-        <ul>
+        <ul className={styles.list}>
           {suggestions.map((suggestion) => (
             <li key={suggestion.id} data-testid="complementary-suggestion">
-              <a href={`/p/${suggestion.slug}?locale=${locale}`}>
+              <a href={localeHref(`/p/${suggestion.slug}`, locale)}>
                 {suggestion.business_name}
               </a>{" "}
               — {suggestion.category}, {suggestion.city}

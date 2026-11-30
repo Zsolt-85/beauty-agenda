@@ -1,0 +1,131 @@
+.rail {
+  align-self: start;
+  padding: var(--space-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.map {
+  display: grid;
+  place-items: center;
+  height: 140px;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+}
+
+.pin {
+  width: 40px;
+  height: 40px;
+  fill: var(--color-primary);
+}
+
+.area {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+
+.mapLink {
+  display: inline-block;
+  margin-top: var(--space-2);
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.note {
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.hours {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+
+.hours h2 {
+  font-size: 20px;
+}
+
+.status {
+  margin-top: var(--space-3);
+}
+
+.hoursList {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  font-size: 14px;
+}
+
+.hoursList li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  color: var(--color-muted);
+}
+
+.serviceCount {
+  margin-top: var(--space-5);
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-surface);
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform var(--motion-duration) var(--motion-ease);
+}
+
+.cta:hover {
+  transform: translateY(-1px);
+}
+
+.mobileBar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .rail {
+    position: sticky;
+    top: var(--space-5);
+  }
+}
+
+@media (max-width: 1023px) {
+  .mobileBar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 56px;
+    padding: var(--space-3) var(--space-4)
+      calc(var(--space-3) + env(safe-area-inset-bottom));
+    background: var(--color-primary);
+    color: var(--color-surface);
+    font-weight: 700;
+    text-decoration: none;
+  }
+}

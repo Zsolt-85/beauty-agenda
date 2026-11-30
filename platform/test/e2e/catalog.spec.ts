@@ -369,3 +369,80 @@ test("a massage profile recommends complementary providers but the open catalog 
   await expect(legacy.locator("blockquote")).toHaveCount(3);
   await expect(legacy.getByTestId("rating")).toHaveCount(0);
 });
+
+test("a profile shows an illustrative mosaic, bookable services, separated reviews and an area rail", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const maya = profileNamed(state, "Restore by Maya");
+  const service = state.services.find((row) => row.profile_id === maya.id)!;
+  await seedVerifiedReview(request, maya.id, service.id);
+
+  await page.goto("/p/restore-by-maya?locale=en");
+
+  // Generic wellness imagery, explicitly not a photo of this professional.
+  const mosaic = page.getByTestId("profile-mosaic");
+  await expect(mosaic).toBeVisible();
+  const sources = await mosaic
+    .locator("img")
+    .evaluateAll((images) => images.map((image) => image.getAttribute("src") ?? ""));
+  const manifest: string[] = Object.values(IMG);
+  expect(sources.length).toBeGreaterThanOrEqual(2);
+  expect(sources.every((src) => manifest.includes(src))).toBe(true);
+  await expect(page.getByTestId("profile-images-note")).toContainText(
+    /illustrative|not depict/i,
+  );
+
+  // Each service carries its duration, display price and one booking control.
+  const names = page.getByTestId("service-name");
+  await expect(names.first()).toHaveText("Masaj de relaxare");
+  await expect(page.getByTestId("service-duration").first()).toContainText("60 min");
+  await expect(page.getByTestId("service-price").first()).toHaveText("180 lei");
+  await expect(page.getByTestId("service-book")).toHaveCount(await names.count());
+
+  // Platform reviews and the labelled legacy block are distinct surfaces.
+  const verified = page.getByTestId("verified-reviews");
+  await expect(verified.getByTestId("platform-review").first()).toBeVisible();
+  const legacy = page.getByTestId("legacy-testimonials");
+  await expect(legacy).toBeVisible();
+  await expect(legacy).toContainText(t("en", "profile.legacy.note"));
+  await expect(legacy.getByTestId("rating")).toHaveCount(0);
+  await expect(legacy.locator("svg")).toHaveCount(0);
+  await expect(legacy.getByTestId("platform-review")).toHaveCount(0);
+
+  // The rail offers an area search built from city + category only — no address.
+  const rail = page.getByTestId("provider-rail");
+  await expect(rail).toContainText("Oradea");
+  const map = rail.getByTestId("area-map-link");
+  await expect(map).toHaveText(t("en", "profile.map.area"));
+  const href = await map.getAttribute("href");
+  expect(href).toBeTruthy();
+  const mapUrl = new URL(href!);
+  expect(mapUrl.hostname).toContain("google.com");
+  expect(mapUrl.searchParams.get("query")).toBe("Oradea massage");
+  await expect(rail.locator("address")).toHaveCount(0);
+  await expect(rail.getByTestId("opening-status")).toContainText(/open|closed/i);
+  await expect(rail.getByTestId("opening-hours")).toContainText("Monday");
+  await expect(rail.getByTestId("opening-hours")).toContainText("10:00");
+
+  // Language links keep the slug; the locale changes without dropping the page.
+  await page.getByTestId("language-switcher").getByRole("link", { name: "HU" }).click();
+  await expect(page).toHaveURL(/\/p\/restore-by-maya\?locale=hu/);
+  await expect(
+    page.getByRole("heading", { name: t("hu", "profile.services"), exact: true }),
+  ).toBeVisible();
+  await page.getByTestId("language-switcher").getByRole("link", { name: "EN" }).click();
+  await expect(page).toHaveURL(/\/p\/restore-by-maya\?locale=en/);
+
+  // No payments or card fields anywhere on a discovery surface.
+  await expect(page.locator("input")).toHaveCount(0);
+
+  // The rail collapses and offers a sticky booking bar on a phone.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(page.getByTestId("mobile-book-bar")).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});

@@ -1,13 +1,26 @@
 import { notFound } from "next/navigation";
 import ComplementaryServices from "@/components/complementary-services";
+import ProviderRail from "@/components/ProviderRail";
+import ReviewList from "@/components/ReviewList";
+import ServiceList from "@/components/ServiceList";
 import SiteHeader from "@/components/site-header";
+import Rating from "@/components/ui/Rating";
 import {
+  averageRating,
   complementaryProfiles,
   groupByProfile,
   loadCatalog,
 } from "@/lib/catalog";
 import type { BrochureContent } from "@/lib/db/types";
-import { DEFAULT_LOCALE, interpolate, isLocale, t } from "@/lib/i18n/messages";
+import { IMG } from "@/lib/images";
+import {
+  DEFAULT_LOCALE,
+  interpolate,
+  isLocale,
+  t,
+} from "@/lib/i18n/messages";
+import { localeHref } from "@/lib/links";
+import styles from "./page.module.css";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +77,15 @@ function parseBrochure(value: BrochureContent | null | undefined): BrochureConte
   };
 }
 
+/** Generic illustrative imagery chosen by category; no provider photo field exists. */
+function mosaicImages(category: string): string[] {
+  const all = [IMG.massage, IMG.nails, IMG.facial];
+  const key = category.toLowerCase();
+  const lead =
+    key === "nails" ? IMG.nails : key === "facial" ? IMG.facial : IMG.massage;
+  return [lead, ...all.filter((src) => src !== lead)].slice(0, 3);
+}
+
 export default async function ProviderProfilePage({
   params,
   searchParams,
@@ -74,14 +96,15 @@ export default async function ProviderProfilePage({
   const { slug } = await params;
   const search = await searchParams;
   const locale = isLocale(search.locale) ? search.locale : DEFAULT_LOCALE;
+  const pathname = `/p/${slug}`;
 
   let data;
   try {
     data = await loadCatalog();
   } catch {
     return (
-      <main>
-        <SiteHeader locale={locale} pathname={`/p/${slug}`} />
+      <main className={styles.page}>
+        <SiteHeader locale={locale} pathname={pathname} />
         <p role="alert">{t(locale, "catalog.error")}</p>
       </main>
     );
@@ -96,25 +119,66 @@ export default async function ProviderProfilePage({
   const suggestions = complementaryProfiles(profile, data);
   const brochure = parseBrochure(profile.brochure);
   const legacy = brochure?.legacyTestimonials ?? [];
+  const rating = averageRating(data.reviews, profile.id);
+  const imageAlt = interpolate(t(locale, "catalog.card.imageAlt"), {
+    provider: profile.business_name,
+  });
 
   return (
-    <main>
-      <SiteHeader locale={locale} pathname={`/p/${slug}`} />
-      <a href={`/?locale=${locale}`}>← {t(locale, "profile.back")}</a>
-      <h1>{profile.business_name}</h1>
-      <p>
-        {t(locale, "profile.category")}: {profile.category} ·{" "}
-        {t(locale, "profile.city")}: {profile.city}
+    <main className={styles.page}>
+      <SiteHeader locale={locale} pathname={pathname} />
+
+      <a className={styles.back} href={localeHref("/", locale)}>
+        {t(locale, "profile.back")}
+      </a>
+
+      <div className={styles.mosaic} data-testid="profile-mosaic">
+        {mosaicImages(profile.category).map((src, index) => (
+          <img
+            key={src}
+            src={src}
+            alt={index === 0 ? imageAlt : ""}
+            width={index === 0 ? 320 : 200}
+            height={index === 0 ? 260 : 130}
+            loading={index === 0 ? undefined : "lazy"}
+            fetchPriority={index === 0 ? "high" : undefined}
+          />
+        ))}
+      </div>
+      <p className={styles.imageNote} data-testid="profile-images-note">
+        {t(locale, "profile.images.note")}
       </p>
-      {profile.description && <p>{profile.description}</p>}
+
+      <h1 className={styles.name}>{profile.business_name}</h1>
+      <p className={styles.meta}>
+        {rating !== null && (
+          <Rating
+            value={rating}
+            count={reviews.length}
+            label={interpolate(t(locale, "catalog.card.ratingLabel"), {
+              rating: rating.toFixed(1),
+              count: String(reviews.length),
+            })}
+            locale={locale}
+          />
+        )}
+        <span>{profile.city}</span>
+        <span aria-hidden="true">·</span>
+        <span>{profile.category}</span>
+      </p>
+      {profile.description && <p className={styles.description}>{profile.description}</p>}
 
       {brochure?.hero && (
-        <section aria-labelledby="brochure-hero-heading" data-testid="maya-hero">
-          {brochure.hero.kicker && <p>{brochure.hero.kicker}</p>}
+        <section
+          className={styles.brochure}
+          aria-labelledby="brochure-hero-heading"
+          data-testid="maya-hero"
+        >
+          {brochure.hero.kicker && <p className={styles.kicker}>{brochure.hero.kicker}</p>}
           <h2 id="brochure-hero-heading">{(brochure.hero.heading ?? []).join(" ")}</h2>
           {brochure.hero.sub && <p>{brochure.hero.sub}</p>}
           {(brochure.hero.chips ?? []).length > 0 && (
-            <ul>
+            <ul className={styles.chips}>
               {(brochure.hero.chips ?? []).map((chip) => (
                 <li key={chip}>{chip}</li>
               ))}
@@ -124,11 +188,15 @@ export default async function ProviderProfilePage({
       )}
 
       {brochure?.about && (
-        <section aria-labelledby="brochure-about-heading" data-testid="maya-about">
+        <section
+          className={styles.brochure}
+          aria-labelledby="brochure-about-heading"
+          data-testid="maya-about"
+        >
           <h2 id="brochure-about-heading">{brochure.about.title}</h2>
           {brochure.about.text && <p>{brochure.about.text}</p>}
           {(brochure.about.details ?? []).length > 0 && (
-            <ul>
+            <ul className={styles.details}>
               {(brochure.about.details ?? []).map((detail) => (
                 <li key={detail}>{detail}</li>
               ))}
@@ -138,99 +206,34 @@ export default async function ProviderProfilePage({
         </section>
       )}
 
-      <p>
-        <a href={`/book/${profile.id}?locale=${locale}`}>{t(locale, "profile.book")}</a>
-      </p>
+      <div className={styles.columns}>
+        <div className={styles.main}>
+          <section aria-labelledby="services-heading">
+            <h2 id="services-heading">{t(locale, "profile.services")}</h2>
+            <p className={styles.lead}>{t(locale, "profile.services.lead")}</p>
+            <ServiceList services={services} locale={locale} />
+          </section>
 
-      <section aria-labelledby="services-heading">
-        <h2 id="services-heading">{t(locale, "profile.services")}</h2>
-        {services.length === 0 ? (
-          <p>{t(locale, "profile.noServices")}</p>
-        ) : (
-          <ul>
-            {services.map((service) => (
-              <li key={service.id}>
-                <h3 data-testid="service-name">{service.name}</h3>
-                {service.description && <p>{service.description}</p>}
-                <p>
-                  {t(locale, "profile.duration")}:{" "}
-                  {interpolate(t(locale, "profile.minutes"), {
-                    count: String(service.duration_min),
-                  })}{" "}
-                  · {t(locale, "profile.price")}:{" "}
-                  <span data-testid="service-price">{service.price_display}</span>
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <ReviewList
+            reviews={reviews}
+            legacy={{ note: brochure?.legacyNote, testimonials: legacy }}
+            locale={locale}
+          />
 
-      <section aria-labelledby="availability-heading">
-        <h2 id="availability-heading">{t(locale, "profile.availability")}</h2>
-        {rules.length === 0 ? (
-          <p>{t(locale, "profile.noAvailability")}</p>
-        ) : (
-          <ul>
-            {rules.map((rule) => (
-              <li key={rule.id} data-testid="availability-rule">
-                {t(locale, `weekday.${rule.weekday}`)}: {rule.start_time}–{rule.end_time} ·{" "}
-                {interpolate(t(locale, "profile.minutes"), {
-                  count: String(rule.slot_minutes),
-                })}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <ComplementaryServices
+            profile={profile}
+            suggestions={suggestions}
+            locale={locale}
+          />
+        </div>
 
-      <section aria-labelledby="reviews-heading">
-        <h2 id="reviews-heading">{t(locale, "profile.reviews")}</h2>
-        {reviews.length === 0 ? (
-          <p>{t(locale, "profile.noReviews")}</p>
-        ) : (
-          <ul>
-            {reviews.map((review) => (
-              <li key={review.id} data-testid="platform-review">
-                <span data-testid="rating">
-                  {interpolate(t(locale, "profile.rating"), {
-                    rating: String(review.rating),
-                  })}
-                </span>
-                {review.text && <blockquote>{review.text}</blockquote>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {legacy.length > 0 && (
-        <section aria-labelledby="legacy-heading" data-testid="legacy-testimonials">
-          <h2 id="legacy-heading">{t(locale, "profile.legacy.title")}</h2>
-          <p>{t(locale, "profile.legacy.note")}</p>
-          {brochure?.legacyNote && (
-            <p data-testid="legacy-note">{brochure.legacyNote}</p>
-          )}
-          <ul>
-            {legacy.map((testimonial, index) => (
-              <li key={`${testimonial.author ?? "client"}-${index}`}>
-                <p>
-                  {[testimonial.author, testimonial.service, testimonial.date]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                {testimonial.text && <blockquote>{testimonial.text}</blockquote>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <ComplementaryServices
-        profile={profile}
-        suggestions={suggestions}
-        locale={locale}
-      />
+        <ProviderRail
+          profile={profile}
+          services={services}
+          rules={rules}
+          locale={locale}
+        />
+      </div>
     </main>
   );
 }

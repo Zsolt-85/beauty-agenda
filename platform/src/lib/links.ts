@@ -12,5 +12,6 @@ export function localeHref(
 ): string {
   const query = new URLSearchParams(params);
   query.set("locale", locale);
-  return `${path}?${query.toString()}`;
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}${query.toString()}`;
 }

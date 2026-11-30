@@ -1,0 +1,33 @@
+.section {
+  margin-top: var(--space-6);
+  padding: var(--space-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.section h2 {
+  font-size: 26px;
+}
+
+.note {
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.list {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  font-size: 14px;
+}
+
+.list li {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.list a {
+  font-weight: 700;
+}
