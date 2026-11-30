@@ -1,43 +1,31 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { BRAND, wordmark } from "@/lib/brand";
+import { DEFAULT_LOCALE, isLocale, t } from "@/lib/i18n/messages";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Marketplace — find and book local professionals",
-  description:
-    "An open catalog of verified local professionals. Prices are display only; you pay the provider in person.",
+  title: `${wordmark()} — ${BRAND.domain}`,
+  description: t(DEFAULT_LOCALE, "catalog.subtitle"),
 };
 
 // Locale is carried in `?locale=` so server components stay shared and the
-// chosen language is part of every shareable URL.
-export default function RootLayout({ children }: { children: ReactNode }) {
+// chosen language is part of every shareable URL. Middleware validates it into
+// `x-ui-locale`; the document language is rendered on the server.
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const requested = (await headers()).get("x-ui-locale");
+  const locale = isLocale(requested) ? requested : DEFAULT_LOCALE;
+
   return (
-    <html lang="ro">
+    <html lang={locale}>
       <body>
-        <style>{`
-          :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-          body { margin: 0 auto; padding: 1.5rem; max-width: 64rem; line-height: 1.5; color: #24302b; }
-          header { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center;
-                   padding-bottom: 1rem; border-bottom: 1px solid #dce5df; }
-          header nav { display: flex; gap: 0.85rem; }
-          header a { color: inherit; }
-          main { padding-top: 1.5rem; }
-          form[role="search"] { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
-          form[role="search"] label { display: block; font-size: 0.85rem; }
-          ul { padding-left: 1.25rem; }
-          li { margin-bottom: 0.75rem; }
-          [data-testid="complementary-suggestion"], [data-testid="platform-review"],
-          [data-testid="legacy-testimonials"] blockquote { padding: 0.5rem 0; }
-        `}</style>
-        {/* Keep the document language in sync with the URL locale, including
-            on a hard reload of a shared `/p/<slug>?locale=hu` link. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "var l=new URLSearchParams(location.search).get('locale');" +
-              "if(['ro','hu','en'].indexOf(l)>=0)document.documentElement.lang=l;",
-          }}
-        />
-        {children}
+        <a className="skip-link" href="#main-content">
+          {t(locale, "nav.skip")}
+        </a>
+        <div id="main-content" tabIndex={-1}>
+          {children}
+        </div>
       </body>
     </html>
   );

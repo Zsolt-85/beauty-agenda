@@ -22,6 +22,11 @@ const ro: Catalogue = {
   "nav.catalog": "Caută furnizori",
   "nav.register": "Devino furnizor",
   "nav.language": "Limba interfeței",
+  "nav.skip": "Sari la conținut",
+  "nav.catalogShort": "Catalog",
+  "nav.search": "Caută",
+  "nav.bookings": "Rezervări",
+  "common.close": "Închide",
 
   "catalog.title": "Furnizori în marketplace",
   "catalog.subtitle": "Toți furnizorii verificați sunt vizibili pentru oricine.",
@@ -108,6 +113,11 @@ const hu: Catalogue = {
   "nav.catalog": "Szolgáltatók keresése",
   "nav.register": "Legyen szolgáltató",
   "nav.language": "Felület nyelve",
+  "nav.skip": "Ugrás a tartalomhoz",
+  "nav.catalogShort": "Katalógus",
+  "nav.search": "Keresés",
+  "nav.bookings": "Foglalások",
+  "common.close": "Bezárás",
 
   "catalog.title": "Szolgáltatók a piactéren",
   "catalog.subtitle": "Minden ellenőrzött szolgáltató mindenki számára látható.",
@@ -193,6 +203,11 @@ const en: Catalogue = {
   "nav.catalog": "Find providers",
   "nav.register": "Become a provider",
   "nav.language": "Interface language",
+  "nav.skip": "Skip to content",
+  "nav.catalogShort": "Catalog",
+  "nav.search": "Search",
+  "nav.bookings": "Bookings",
+  "common.close": "Close",
 
   "catalog.title": "Providers on the marketplace",
   "catalog.subtitle": "Every verified provider is visible to everyone.",
@@ -273,6 +288,11 @@ const en: Catalogue = {
 };
 
 const catalogues: Record<Locale, Catalogue> = { ro, hu, en };
+
+/** The full dictionary of one locale, for key-parity checks and tooling. */
+export function dictionary(locale: Locale): Readonly<Catalogue> {
+  return catalogues[locale];
+}
 
 /** Look up a UI string. Unknown keys fall back to EN, then to the key itself. */
 export function t(locale: Locale, key: string): string {
