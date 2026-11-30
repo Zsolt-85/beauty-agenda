@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import styles from "./Button.module.css";
 
 export type ButtonVariant = "primary" | "secondary" | "outline";
@@ -9,14 +9,17 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
 }
 
-export default function Button({
-  variant = "primary",
-  fullWidth = false,
-  className = "",
-  type = "button",
-  children,
-  ...rest
-}: ButtonProps) {
+const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  {
+    variant = "primary",
+    fullWidth = false,
+    className = "",
+    type = "button",
+    children,
+    ...rest
+  },
+  ref,
+) {
   const classes = [
     styles.button,
     styles[variant],
@@ -26,8 +29,10 @@ export default function Button({
     .filter(Boolean)
     .join(" ");
   return (
-    <button type={type} className={classes} {...rest}>
+    <button ref={ref} type={type} className={classes} {...rest}>
       {children}
     </button>
   );
-}
+});
+
+export default Button;

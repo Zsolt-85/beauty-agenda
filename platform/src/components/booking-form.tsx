@@ -70,6 +70,7 @@ export default function BookingForm({
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const timeHeadingRef = useRef<HTMLHeadingElement>(null);
   const confirmationRef = useRef<HTMLElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const { days, byDay, availableDays } = useMemo(() => {
     const grouped = new Map<string, Slot[]>();
@@ -173,7 +174,7 @@ export default function BookingForm({
   return (
     <>
       <div className={styles.closed}>
-        <Button data-testid="booking-open" onClick={() => setOpen(true)}>
+        <Button ref={triggerRef} data-testid="booking-open" onClick={() => setOpen(true)}>
           {t(locale, "booking.reopen")}
         </Button>
       </div>
@@ -183,6 +184,7 @@ export default function BookingForm({
         onClose={() => setOpen(false)}
         title={t(locale, "booking.title")}
         closeLabel={t(locale, "common.close")}
+        restoreFocusTo={triggerRef}
       >
         {confirmation ? (
           <section
@@ -316,12 +318,14 @@ export default function BookingForm({
                   )}
                 </div>
               )}
-              {/* Native control keeps generated values and the existing e2e/
-                  assistive-tech contract while the designed rows are above. */}
-              <div className={styles.nativeSelect}>
+              {/* Native control keeps generated values and the existing
+                  labelled-selectOption/testid contract while the designed rows
+                  above are the only ones exposed to AT and keyboard users. */}
+              <div className={styles.nativeSelect} aria-hidden="true">
                 <label htmlFor="booking-slot">{t(locale, "booking.form.slot")}</label>
                 <select
                   id="booking-slot"
+                  tabIndex={-1}
                   value={startAt}
                   onChange={(event) => {
                     const start = event.target.value;

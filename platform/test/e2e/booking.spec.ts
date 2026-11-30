@@ -278,15 +278,51 @@ test("the booking dialog is a 560px modal that moves and restores focus", async 
   await expect(phone).toHaveAttribute("type", "tel");
   await expect(phone).toHaveAttribute("inputmode", "tel");
 
+  // The native select is only a test/a11y compatibility hook: assistive tech
+  // and keyboard users must get the designed SlotList rows instead.
+  const slotShim = page.getByLabel("Available time");
+  await expect(slotShim).toHaveAttribute("tabindex", "-1");
+  expect(
+    await slotShim.evaluate((node) =>
+      Boolean(node.closest('[aria-hidden="true"]')),
+    ),
+    "the mirror select is hidden from assistive tech",
+  ).toBe(true);
+
+  // The focus trap keeps Tab/Shift+Tab inside and wraps first <-> last.
+  const closeButton = dialog.getByRole("button", {
+    name: t("en", "common.close"),
+  });
+  const submit = dialog.getByRole("button", {
+    name: t("en", "booking.form.submit"),
+  });
+  await submit.focus();
+  await page.keyboard.press("Tab");
+  expect(
+    await focusedInside(page, '[role="dialog"]'),
+    "Tab stays inside the dialog",
+  ).toBe(true);
+  await expect(closeButton, "Tab wraps to the first control").toBeFocused();
+  await closeButton.focus();
+  await page.keyboard.press("Shift+Tab");
+  expect(
+    await focusedInside(page, '[role="dialog"]'),
+    "Shift+Tab stays inside the dialog",
+  ).toBe(true);
+  await expect(submit, "Shift+Tab wraps to the last control").toBeFocused();
+
   const trigger = page.getByTestId("booking-open");
+  // First close: the dialog opened on mount, with no trigger click beforehand.
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await expect(trigger, "first close returns focus to the trigger").toBeFocused();
+
   await trigger.click();
   await expect(dialog).toBeVisible();
   expect(await focusedInside(page, '[role="dialog"]')).toBe(true);
-  await page.keyboard.press("Escape");
+  await dialog.locator("..").click({ position: { x: 4, y: 4 } });
   await expect(dialog).toHaveCount(0);
-  await expect(trigger, "closing returns focus to the trigger").toBeFocused();
+  await expect(trigger, "backdrop close returns focus to the trigger").toBeFocused();
 });
 
 test("two concurrent requests for one slot yield exactly one booking and one 409", async ({

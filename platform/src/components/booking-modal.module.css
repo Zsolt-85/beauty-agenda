@@ -186,7 +186,8 @@
 }
 
 /* Off-screen native mirror of the slot rows: keeps generated ISO values and the
-   existing labelled control contract while the designed rows stay readable. */
+   existing labelled control contract. aria-hidden/tabIndex in the JSX keep it
+   out of the accessibility tree and focus trap; the designed rows are exposed. */
 .nativeSelect {
   position: absolute;
   width: 1px;
