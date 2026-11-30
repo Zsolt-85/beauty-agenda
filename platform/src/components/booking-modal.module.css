@@ -90,7 +90,7 @@
 .strip {
   display: flex;
   justify-content: space-between;
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin-top: var(--space-4);
 }
 
@@ -120,8 +120,8 @@
 .circle {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
   color: var(--color-ink);
@@ -237,11 +237,16 @@
     flex-direction: column;
   }
 
+  /* The seven 44px targets do not fit a 375px dialog. Scroll the strip inside
+     the dialog instead of shrinking targets or collapsing their 8px gaps. */
   .strip {
-    gap: 0;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-bottom: var(--space-2);
   }
 
   .day {
-    min-width: 40px;
+    flex: 0 0 44px;
   }
 }

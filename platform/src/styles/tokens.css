@@ -6,6 +6,8 @@
   --color-primary: #1F4D43;
   --color-accent: #C08A2E;
   --color-muted: #69756F;
+  /* Derived ink-adjusted muted for small text on the paper ground (WCAG AA). */
+  --color-muted-text: color-mix(in srgb, var(--color-muted) 80%, var(--color-ink));
   --color-line: #DED9CE;
   --color-success: #2F7D5B;
   --color-danger: #B23A2E;

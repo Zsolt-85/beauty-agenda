@@ -23,7 +23,7 @@
 .heroSub {
   max-width: 42ch;
   margin-top: var(--space-3);
-  color: var(--color-muted);
+  color: var(--color-muted-text);
   font-size: 16px;
 }
 
@@ -73,7 +73,7 @@
 }
 
 .hint {
-  color: var(--color-muted);
+  color: var(--color-muted-text);
   font-size: 12px;
 }
 
@@ -98,7 +98,7 @@
 }
 
 .resultsNote {
-  color: var(--color-muted);
+  color: var(--color-muted-text);
   font-size: 14px;
 }
 

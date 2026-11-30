@@ -18,7 +18,7 @@
 
 .lead {
   margin-top: var(--space-3);
-  color: var(--color-muted);
+  color: var(--color-muted-text);
 }
 
 .form,

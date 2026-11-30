@@ -5,24 +5,27 @@ import {
   t,
   type Locale,
 } from "@/lib/i18n/messages";
-import { localeHref } from "@/lib/links";
+import { localeHref, publicNavParams, signedNavParams } from "@/lib/links";
 import BottomNav from "./BottomNav";
 import styles from "./site-header.module.css";
 
 /**
  * Translated site chrome. Locale travels in the URL (`?locale=…`) so every
- * page can be a server component and a shared link keeps its language. Every
- * passed parameter — including signed tokens — is preserved on language links.
- * Provider content never passes through `t()`.
+ * page can be a server component. Language links keep all params of the
+ * current route (including signed tokens); the bottom tab bar deliberately
+ * does not: public tabs receive safe filters only and the bookings tab alone
+ * receives signed state. Provider content never passes through `t()`.
  */
 export default function SiteHeader({
   locale,
   pathname = "/",
   params = {},
+  bookingParams,
 }: {
   locale: Locale;
   pathname?: string;
   params?: Record<string, string>;
+  bookingParams?: Record<string, string>;
 }) {
   const languageHref = (target: Locale) =>
     localeHref(pathname, target, params);
@@ -60,7 +63,12 @@ export default function SiteHeader({
           ))}
         </nav>
       </header>
-      <BottomNav locale={locale} pathname={pathname} params={params} />
+      <BottomNav
+        locale={locale}
+        pathname={pathname}
+        params={publicNavParams(params)}
+        bookingParams={bookingParams ?? signedNavParams(params)}
+      />
     </>
   );
 }

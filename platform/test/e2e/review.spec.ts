@@ -1,5 +1,8 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { signClientToken } from "../../src/lib/signed-links";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures";
+import {
+  signClientToken,
+  verifyClientTokenForPurpose,
+} from "../../src/lib/signed-links";
 
 const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "e2e-admin-secret";
 const SERVICE_KEY =
@@ -9,12 +12,8 @@ const adminHeaders = { "x-admin-secret": ADMIN_SECRET };
 const serviceHeaders = { apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}` };
 const REVIEW_EXPIRES = new Date("2030-01-01T00:00:00.000Z");
 
-// Every case starts from the same seeded availability, so booking and
-// rescheduling cases can never exhaust a shared slot supply.
-test.beforeEach(async ({ request }) => {
-  const response = await request.post(`${REST_BASE}/__e2e/reset`);
-  expect(response.status(), "fixture reset").toBe(200);
-});
+// The shared auto fixture in ./fixtures resets seeded availability before
+// every e2e test, so bookings and reviews here see the same initial state.
 
 interface AdminPayload {
   profiles: Array<{ id: string; slug: string; business_name: string; status: string }>;
@@ -491,4 +490,72 @@ test("the portal confirms cancellation and reschedules with the shared pickers",
     ),
     "a confirmed replacement booking must exist",
   ).toBeDefined();
+});
+
+test("at 375px the mobile bookings tab follows a review link with a valid token", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  const service = mayaService(state);
+  const startAt = await freeSlot(request, page, profile.id);
+  const booking = await book(
+    request,
+    bookingBody(profile.id, service.id, startAt, "0771 010 707"),
+  );
+  await completeBooking(request, booking.bookingId);
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(withLocale(booking.signedLink, "ro"));
+  await page.getByTestId("review-link").click();
+  await expect(page.getByTestId("review-form")).toBeVisible();
+
+  const reviewToken = tokenInPath(page.url());
+  expect(
+    verifyClientTokenForPurpose(reviewToken, "review"),
+    "the review link carries a review-purpose token",
+  ).not.toBeNull();
+
+  const tabs = page.getByTestId("bottom-nav").getByRole("link");
+  await expect(tabs).toHaveCount(3);
+  for (const index of [0, 1]) {
+    const href = await tabs.nth(index).getAttribute("href");
+    const url = new URL(href ?? "", page.url());
+    expect(url.pathname, "public tabs lead to the catalog").toBe("/");
+    expect(url.searchParams.has("token"), "no signed token in a public URL").toBe(
+      false,
+    );
+    expect(url.searchParams.has("booking"), "no booking id in a public URL").toBe(
+      false,
+    );
+    expect(url.searchParams.get("locale")).toBe("ro");
+  }
+
+  const bookingsTab = page.getByTestId("bottom-nav").getByRole("link", {
+    name: "Rezervări",
+  });
+  const bookingsHref = await bookingsTab.getAttribute("href");
+  const bookingsUrl = new URL(bookingsHref ?? "", page.url());
+  expect(bookingsUrl.pathname).toBe("/my");
+  const portalToken = bookingsUrl.searchParams.get("token");
+  expect(
+    verifyClientTokenForPurpose(portalToken ?? "", "bookings"),
+    "the tab carries a bookings-purpose token, not the review token",
+  ).not.toBeNull();
+  expect(portalToken).not.toBe(reviewToken);
+
+  await bookingsTab.click();
+  await expect(page).toHaveURL(/\/my/);
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+  await expect(page.getByTestId("my-booking")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("token")).toBe(portalToken);
+
+  for (const index of [0, 1]) {
+    const href = await tabs.nth(index).getAttribute("href");
+    const url = new URL(href ?? "", page.url());
+    expect(url.searchParams.has("token"), "no signed token on /my public tabs").toBe(
+      false,
+    );
+  }
 });

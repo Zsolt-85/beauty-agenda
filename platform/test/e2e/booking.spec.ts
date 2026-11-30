@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures";
 import { formatDateTime } from "../../src/lib/format";
 import { t } from "../../src/lib/i18n/messages";
 
@@ -135,11 +135,8 @@ function tokenFrom(signedLink: string): string {
   return token!;
 }
 
-/** Each test starts with the same seeded availability, whatever the date. */
-test.beforeEach(async ({ request }) => {
-  const response = await request.post(`${REST_BASE}/__e2e/reset`);
-  expect(response.status(), "reset harness fixtures").toBe(200);
-});
+// The shared auto fixture in ./fixtures resets seeded availability before
+// every e2e test, so a prior spec can never exhaust this spec's slot supply.
 
 async function focusedInside(page: Page, selector: string): Promise<boolean> {
   return page.evaluate(
@@ -323,6 +320,60 @@ test("the booking dialog is a 560px modal that moves and restores focus", async 
   await dialog.locator("..").click({ position: { x: 4, y: 4 } });
   await expect(dialog).toHaveCount(0);
   await expect(trigger, "backdrop close returns focus to the trigger").toBeFocused();
+});
+
+test("at 375px the day strip keeps 44px targets and 8px gaps by scrolling inside the dialog", async ({
+  page,
+  request,
+}) => {
+  const state = await adminState(request);
+  const profile = maya(state);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(`/book/${profile.id}?locale=en`);
+
+  const strip = page.getByTestId("day-strip");
+  await expect(strip).toBeVisible();
+  const days = page.getByTestId("booking-day");
+  expect(await days.count(), "the full seven-day strip is rendered").toBe(7);
+  const boxes = await days.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const rect = node.getBoundingClientRect();
+      return { x: rect.x, width: rect.width, height: rect.height };
+    }),
+  );
+  for (const box of boxes) {
+    expect(box.width, "day target width").toBeGreaterThanOrEqual(44);
+    expect(box.height, "day target height").toBeGreaterThanOrEqual(44);
+  }
+  const ordered = [...boxes].sort((a, b) => a.x - b.x);
+  for (let index = 1; index < ordered.length; index += 1) {
+    const gap = ordered[index].x - (ordered[index - 1].x + ordered[index - 1].width);
+    expect(gap, "adjacent day targets keep an 8px gap").toBeGreaterThanOrEqual(7.99);
+  }
+  const circle = await page.getByTestId("booking-day-selected").boundingBox();
+  expect(circle?.width, "the selected circle is a 44px target").toBeGreaterThanOrEqual(44);
+  expect(circle?.height, "the selected circle is a 44px target").toBeGreaterThanOrEqual(44);
+
+  // Seven targets do not fit a 375px dialog: the strip scrolls, not the page.
+  const sizes = await strip.evaluate((node) => ({
+    scrollWidth: node.scrollWidth,
+    clientWidth: node.clientWidth,
+  }));
+  expect(sizes.scrollWidth, "the strip needs horizontal scrolling").toBeGreaterThan(
+    sizes.clientWidth,
+  );
+  const scrolled = await strip.evaluate((node) => {
+    node.scrollLeft = 120;
+    return node.scrollLeft;
+  });
+  expect(scrolled, "the strip scrolls inside the dialog").toBeGreaterThan(0);
+  const overflow = await page.evaluate(() => ({
+    document: document.documentElement.scrollWidth,
+    viewport: window.innerWidth,
+  }));
+  expect(overflow.document, "no page-level horizontal scroll").toBeLessThanOrEqual(
+    overflow.viewport,
+  );
 });
 
 test("two concurrent requests for one slot yield exactly one booking and one 409", async ({

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { BRAND } from "../../src/lib/brand";
 
 test("skip link and server-rendered language work on a shared link", async ({

@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures";
 import { signClientToken } from "../../src/lib/signed-links";
 
 const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "e2e-admin-secret";

@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "./fixtures";
 
 const ADMIN_SECRET = process.env.ADMIN_SECRET ?? "e2e-admin-secret";
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;

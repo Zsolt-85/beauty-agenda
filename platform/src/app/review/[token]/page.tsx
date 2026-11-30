@@ -13,6 +13,7 @@ import {
   type Locale,
 } from "@/lib/i18n/messages";
 import { localeHref } from "@/lib/links";
+import { signClientToken, verifyClientTokenForPurpose } from "@/lib/signed-links";
 import styles from "./page.module.css";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,23 @@ const REASON_KEYS: Record<string, string> = {
 function eligibilityText(reason: string, locale: Locale): string {
   const key = REASON_KEYS[reason];
   return t(locale, key ?? "review.notEligible");
+}
+
+/**
+ * The path token is review-purpose only and `/my` correctly rejects it. The
+ * mobile "Bookings" tab gets a freshly signed bookings-purpose token for the
+ * same client instead, so tapping it from a review link is a valid entry.
+ * Without a signing secret the tab falls back to `/my`'s honest link-required
+ * state rather than leaking a token of the wrong purpose.
+ */
+function bookingsTokenFor(reviewToken: string): string {
+  const claims = verifyClientTokenForPurpose(reviewToken, "review");
+  if (!claims) return "";
+  try {
+    return signClientToken(claims.clientId, "bookings", claims.expiresAt);
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -52,6 +70,8 @@ export default async function ReviewPage({
   const bookingId = typeof search.booking === "string" ? search.booking : undefined;
   // Both the path token and ?booking= survive every language switch.
   const headerParams: Record<string, string> = bookingId ? { booking: bookingId } : {};
+  const portalToken = bookingsTokenFor(rawToken);
+  const bookingParams: Record<string, string> = portalToken ? { token: portalToken } : {};
 
   let context;
   let names;
@@ -71,6 +91,7 @@ export default async function ReviewPage({
           locale={locale}
           pathname={`/review/${rawToken}`}
           params={headerParams}
+          bookingParams={bookingParams}
         />
         <main className={styles.page}>
           <h1>{t(locale, "review.title")}</h1>
@@ -95,6 +116,7 @@ export default async function ReviewPage({
         locale={locale}
         pathname={`/review/${rawToken}`}
         params={headerParams}
+        bookingParams={bookingParams}
       />
       <main className={styles.page} data-testid="review-page">
         <h1>{t(locale, "review.title")}</h1>

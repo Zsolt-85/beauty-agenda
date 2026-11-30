@@ -16,7 +16,7 @@
 
 .pageHead p {
   margin-top: var(--space-2);
-  color: var(--color-muted);
+  color: var(--color-muted-text);
   font-size: 14px;
 }
 
@@ -223,7 +223,7 @@
 
 .metricsList dt,
 .creditGrid dt {
-  color: var(--color-muted);
+  color: var(--color-muted-text);
   font-size: 13px;
 }
 
@@ -335,7 +335,7 @@
 }
 
 .auditMeta {
-  color: var(--color-muted);
+  color: var(--color-muted-text);
   font-size: 13px;
 }
 

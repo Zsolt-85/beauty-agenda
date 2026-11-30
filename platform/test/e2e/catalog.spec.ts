@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures";
 import { IMG } from "../../src/lib/images";
 import { t } from "../../src/lib/i18n/messages";
 
