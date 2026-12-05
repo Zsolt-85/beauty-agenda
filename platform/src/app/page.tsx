@@ -85,7 +85,6 @@ export default async function HomePage({
                   </option>
                 ))}
               </select>
-              <span className={styles.hint}>{t(locale, "catalog.search.serviceHint")}</span>
             </div>
             <div className={styles.segment}>
               <label htmlFor="city-filter">{t(locale, "catalog.filter.city")}</label>
@@ -95,7 +94,6 @@ export default async function HomePage({
                 defaultValue={city}
                 placeholder={t(locale, "catalog.search.cityHint")}
               />
-              <span className={styles.hint}>{t(locale, "catalog.search.cityHint")}</span>
             </div>
             <Button type="submit" className={styles.searchButton}>
               {t(locale, "catalog.filter.submit")}

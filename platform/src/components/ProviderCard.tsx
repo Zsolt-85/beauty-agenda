@@ -1,5 +1,5 @@
 import type { Profile, Service } from "@/lib/db/types";
-import { IMG } from "@/lib/images";
+import { imagesForCategory } from "@/lib/images";
 import {
   interpolate,
   t,
@@ -10,19 +10,9 @@ import Badge from "./ui/Badge";
 import Rating from "./ui/Rating";
 import styles from "./ProviderCard.module.css";
 
-/** Generic illustrative imagery; no provider photo field exists in v1. */
-const MOSAIC = [IMG.massage, IMG.nails, IMG.facial];
-
-/** Same provider always gets the same three photos, in the same order. */
+/** Generic illustrative imagery chosen by category; no provider photo field exists in v1. */
 function mosaicFor(profile: Profile): string[] {
-  const seed = [...profile.id].reduce(
-    (total, character) => total + character.charCodeAt(0),
-    0,
-  );
-  return Array.from(
-    { length: 3 },
-    (_, index) => MOSAIC[(seed + index) % MOSAIC.length],
-  );
+  return imagesForCategory(profile.category);
 }
 
 /**

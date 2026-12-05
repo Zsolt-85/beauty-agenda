@@ -12,7 +12,7 @@ import {
   loadCatalog,
 } from "@/lib/catalog";
 import type { BrochureContent } from "@/lib/db/types";
-import { IMG } from "@/lib/images";
+import { imagesForCategory } from "@/lib/images";
 import {
   DEFAULT_LOCALE,
   interpolate,
@@ -77,15 +77,6 @@ function parseBrochure(value: BrochureContent | null | undefined): BrochureConte
   };
 }
 
-/** Generic illustrative imagery chosen by category; no provider photo field exists. */
-function mosaicImages(category: string): string[] {
-  const all = [IMG.massage, IMG.nails, IMG.facial];
-  const key = category.toLowerCase();
-  const lead =
-    key === "nails" ? IMG.nails : key === "facial" ? IMG.facial : IMG.massage;
-  return [lead, ...all.filter((src) => src !== lead)].slice(0, 3);
-}
-
 export default async function ProviderProfilePage({
   params,
   searchParams,
@@ -133,7 +124,7 @@ export default async function ProviderProfilePage({
       </a>
 
       <div className={styles.mosaic} data-testid="profile-mosaic">
-        {mosaicImages(profile.category).map((src, index) => (
+        {imagesForCategory(profile.category).map((src, index) => (
           <img
             key={src}
             src={src}

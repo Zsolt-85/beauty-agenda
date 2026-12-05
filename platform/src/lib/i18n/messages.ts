@@ -176,7 +176,6 @@ const ro: Catalogue = {
   "catalog.hero.imageAlt": "Interiorul unui studio de wellness",
   "catalog.hero.subtitle":
     "Specialiști verificați din orașul tău. Alegi serviciul, vezi ora liberă și rezervi în câteva secunde.",
-  "catalog.search.serviceHint": "Serviciu sau specialist",
   "catalog.search.cityHint": "Orașul tău",
   "catalog.card.imageAlt": "Fotografie ilustrativă de wellness, nu {provider}.",
   "catalog.card.link": "Vezi profilul",
@@ -357,7 +356,6 @@ const hu: Catalogue = {
   "catalog.hero.imageAlt": "Wellness stúdió belseje",
   "catalog.hero.subtitle":
     "Ellenőrzött szakemberek a városodban. Választasz, látod a szabad időt, és foglalsz.",
-  "catalog.search.serviceHint": "Szolgáltatás vagy szakember",
   "catalog.search.cityHint": "A városod",
   "catalog.card.imageAlt": "Illusztratív wellness-fotó, nem a(z) {provider}.",
   "catalog.card.link": "Profil megtekintése",
@@ -537,7 +535,6 @@ const en: Catalogue = {
   "catalog.hero.imageAlt": "Wellness studio interior",
   "catalog.hero.subtitle":
     "Verified professionals in your city. Pick a service, see a real free slot and book in seconds.",
-  "catalog.search.serviceHint": "Service or professional",
   "catalog.search.cityHint": "Your city",
   "catalog.card.imageAlt": "Illustrative wellness photo, not {provider}.",
   "catalog.card.link": "View profile",
