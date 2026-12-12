@@ -116,12 +116,19 @@ report missing Next route types. Generate them first with `npx next typegen`
 4. **Hosting.** Deploy `platform/` to Vercel or Netlify with Node 20+. Set the
    project root to `platform/` (not the repository root) and use the standard
    Next.js build (`npm run build`). No custom rewrites are required.
+   For **Netlify**, `netlify.toml` at the repository root sets `base = "platform"`;
+   the OpenNext adapter handles the App Router, SSR, route handlers and middleware.
+   Use a **separate free Netlify team** from any live landing page so credit
+   exhaustion cannot pause both sites.
 5. **Type generation on the clean checkout.** Run `npm ci`, then
    `npx next typegen` (or start the dev server once), then `npx tsc --noEmit`
    and `npx vitest run` before publishing the build.
 6. **Hourly completion cron.** Schedule `GET /api/cron/complete` once per hour
    with header `x-cron-secret: <CRON_SECRET>` (e.g. Vercel Cron or an external
-   scheduler). Confirm a wrong secret returns 401 and a valid call returns
+   scheduler). On **Netlify**, `netlify/functions/complete-bookings.mjs` is a
+   scheduled function (`@hourly`) that calls this route with `CRON_SECRET`; no
+   business logic or service-role key is duplicated in the function.
+   Confirm a wrong secret returns 401 and a valid call returns
    `{"completed": n}`.
 7. **Verify live, then redirect the old site.** Run the same happy-path e2e
    against the deployed URL (point Playwright's `use.baseURL` in
