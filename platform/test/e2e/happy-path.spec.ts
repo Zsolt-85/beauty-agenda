@@ -195,7 +195,7 @@ test("a client books massage with Maya, reviews it, discovers nails and earns Ma
   await expect(legacy).toContainText("ai un dar rar");
 
   // Book Maya's massage from the real booking form.
-  await page.getByRole("link", { name: "Book" }).click();
+  await page.getByTestId("provider-rail").getByRole("link", { name: "Book", exact: true }).click();
   await expect(page).toHaveURL(/\/book\//);
   // Let React attach the controlled-form handlers before filling anything;
   // otherwise hydration resets the inputs and the form reports missing name.
@@ -255,7 +255,7 @@ test("a client books massage with Maya, reviews it, discovers nails and earns Ma
     /Manichiură cu gel/,
     /Nail art/,
   ]);
-  await page.getByRole("link", { name: "Book" }).click();
+  await page.getByTestId("provider-rail").getByRole("link", { name: "Book", exact: true }).click();
   await expect(page).toHaveURL(/\/book\//);
   await page.waitForLoadState("networkidle");
   const nailArt = serviceFor(before, andreea.id, "Nail art");
