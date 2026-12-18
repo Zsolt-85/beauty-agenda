@@ -39,7 +39,8 @@ export default async function HomePage({
   let data;
   try {
     data = await loadCatalog();
-  } catch {
+  } catch (error) {
+    console.error("[catalog] load failed", error);
     return (
       <main className={styles.page}>
         <SiteHeader locale={locale} params={headerParams} />
