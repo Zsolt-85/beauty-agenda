@@ -1,15 +1,15 @@
-# Marketplace platform — launch & billing runbook
+# Beauty Agenda — launch & billing runbook
 
-Next.js 15 + Supabase (EU) implementation of the two-provider marketplace in
-`../docs/superpowers/specs/2026-11-27-marketplace-platform-design.md`.
-
-**This repository is build output, not a live deployment.** The implementer
-prepared the configuration and verified everything locally. Creating the hosted
-project, provisioning secrets, deploying, publishing the redirect and collecting
-money are the partner's actions. No credentials or card data belong in this repo.
+Next.js 15 + Supabase (West EU / Ireland) implementation of the two-provider
+marketplace. Public site: **https://restorebymaya.netlify.app/** (the free
+`*.netlify.app` address; the paid domain `beautyagenda.ro` is deliberately not
+bought until the first paying customer).
 
 Provider pages: `/p/restore-by-maya` and `/p/nails-by-andreea`.
 Public catalog: `/`. Admin console: `/admin` (requires `ADMIN_SECRET`).
+
+**No credentials or card data belong in this repo.** The only committed
+configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
 
 ---
 
@@ -20,36 +20,39 @@ Public catalog: `/`. Admin console: `/admin` (requires `ADMIN_SECRET`).
 - Server-only API routes for registration/admin actions, booking creation and
   changes, reviews, and the completion cron. All privileged writes use the
   service-role key; none of the secrets reach the browser.
-- Five SQL migrations and a two-provider seed:
+- Retired landing-page essentials were ported into the provider profile: direct
+  WhatsApp / phone / Facebook links, the original FAQ and the real photo gallery
+  (`src/lib/content.ts`, `src/components/LandingExtras.tsx`).
+- Six SQL migrations and a two-provider seed:
   - `0001_init.sql` — ten tables, RLS, integrity triggers and indexes. Clients
     have no anon INSERT policy; every write goes through the service-role RPC.
   - `0002_create_booking.sql` — atomic client upsert + booking insert/reschedule.
   - `0003_complete_booking.sql` — atomic claim + credit posting with advisory
-    lock; the credit row is stamped with the completion instant so a whole cron
-    sweep cannot post two credits for one (client, origin) pair.
+    lock; a whole cron sweep cannot post two credits for one (client, origin) pair.
   - `0004_brochure_content.sql` — optional `profiles.brochure` JSONB column for
     Maya's ported brochure copy and labelled legacy client messages.
   - `0005_lock_client_writes.sql` — drops the legacy anon `clients_register`
     INSERT policy on databases where 0001 was already applied.
+  - `0006_grant_reads.sql` — restores table-level SELECT for `anon`/`authenticated`
+    and ALL for `service_role` after a migrations-only database rebuild. RLS is
+    unchanged: this only gives the roles permission to be evaluated by RLS.
 - UI chrome in RO/HU/EN. Provider-authored text and legacy messages are never
   translated or rewritten.
-- 93 unit/schema tests and 28 Playwright e2e tests, including the full launch
-  happy path in `test/e2e/happy-path.spec.ts`.
+- 112 unit/schema tests and 51 Playwright e2e tests, including the full launch
+  happy path in `test/e2e/happy-path.spec.ts` and the ported-content checks in
+  `test/e2e/landing-content.spec.ts`.
 
 ### Content provenance
 
-Maya's hero, services and about copy and the three real client messages were
-ported from the main checkout at `C:\Projects\RestoreByMaya` (`index.html`,
-`content/data.json`, `content/testimonials.json`) into `supabase/seed.sql`.
-The messages appear on `/p/restore-by-maya` in a clearly labelled legacy block:
-they are **not** platform reviews, carry no star rating and are excluded from
-review totals. Internal marketing/finance files from that checkout were **not**
-copied. Unfinished "TBD" about-section copy was not published; the partner can
-supply the final biography later in `profiles.brochure`. Service durations were
-normalized to the slot grid (the platform books the generated slot, not a
-display-only duration). The first seeded massage service keeps the platform's
-existing 180 lei display price rather than the old brochure's 100 lei; the
-partner should confirm final prices before launch.
+Maya's hero, services and about copy and the real client messages came from the
+old static landing page (`index.html`, `content/data.json`,
+`content/testimonials.json`) and now live in `supabase/seed.sql` and
+`src/lib/content.ts`. The messages appear on `/p/restore-by-maya` in a clearly
+labelled legacy block: they are **not** platform reviews, carry no star rating
+and are excluded from review totals. Internal marketing/finance files from the
+old checkout were **not** copied. Service durations were normalized to the slot
+grid (the platform books the generated slot, not a display-only duration).
+Confirm final display prices with the providers before charging anyone.
 
 ---
 
@@ -60,24 +63,23 @@ cd platform
 npm ci
 cp .env.example .env.local          # fill in locally; never commit it
 supabase start
-supabase db reset                   # applies 0001–0005 + seed.sql
+supabase db reset                   # applies 0001–0006 + seed.sql
 npm run dev
 ```
 
-Checks (all green locally before handoff):
+Checks (all green before each deploy):
 
 ```bash
-npx vitest run          # 93 unit/schema tests
-npx tsc --noEmit        # see typegen note below on a clean checkout
-npx playwright test     # 28 e2e tests; uses a local in-memory Supabase stub
+npx vitest run          # 112 unit/schema tests
+npx playwright test     # 51 e2e tests; uses a local in-memory Supabase stub
 npm run build
 ```
 
-There is no Supabase CLI/Docker in the build environment, so the e2e harness
-(`test/e2e/harness.mjs`) substitutes a PostgREST-shaped in-memory stub on port
-54321. It exercises real Next routes, real HTTP and real browser flows, and
-mirrors `seed.sql`, **but it is not real Postgres and does not prove hosted RLS
-or advisory-lock behaviour**. Those checks are listed in §3.
+The e2e harness (`test/e2e/harness.mjs`) substitutes a PostgREST-shaped
+in-memory stub on port 54321. It exercises real Next routes, real HTTP and real
+browser flows, and mirrors `seed.sql`, **but it is not real Postgres and does
+not prove hosted RLS or advisory-lock behaviour**. The live deployment was
+additionally smoke-tested against real Supabase (see §3).
 
 On a clean clone, `.next/types` does not exist yet, so bare `tsc --noEmit` can
 report missing Next route types. Generate them first with `npx next typegen`
@@ -85,72 +87,58 @@ report missing Next route types. Generate them first with `npx next typegen`
 
 ---
 
-## 3. Deployment steps left to the partner (not performed here)
+## 3. Deployment (completed 2026-12-18)
 
-1. **Supabase project in an EU region.** Create the project, then apply the
-   migrations **in order**: `0001_init.sql`, `0002_create_booking.sql`,
-   `0003_complete_booking.sql`, `0004_brochure_content.sql`,
-   `0005_lock_client_writes.sql` (`supabase db push`
-   after linking, or paste/run them with `psql "$DATABASE_URL"`). Load
-   `supabase/seed.sql` for the two founding providers and the complementarity
-   map, replacing placeholder phone numbers with the real ones. The seed upserts
-   the known seed IDs, so re-running it on a reused database restores
-   brochure/services/rules instead of skipping them.
-2. **Real database verification.** Run `supabase db reset` locally against real
-   Postgres and re-run the booking race and credit-cap e2e cases there. Confirm
-   RLS denies anonymous reads **and inserts** of `clients` (the anon
-   `clients_register` INSERT policy is gone), plus reads of `bookings` and
-   non-active profiles, and that two completions inside one cron sweep post at
-   most one active credit. **Launch-content check:** after loading the seed, run
-   `select id from public.profiles where id = 'a0000000-0000-4000-8000-000000000001' and brochure is not null;`
-   — it must return Maya's row; otherwise re-run the seed (see the check at the
-   end of `supabase/seed.sql`). The in-memory harness cannot prove RLS or
-   advisory-lock behaviour.
-3. **Secrets.** Set every entry from `.env.example` in the hosting provider's
-   environment (server-side only):
-   `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-   `SUPABASE_SERVICE_ROLE_KEY`, `LINK_SECRET`, `CRON_SECRET`, `ADMIN_SECRET`.
-   The anon key is public by design; the service-role key, `LINK_SECRET`,
-   `CRON_SECRET` and `ADMIN_SECRET` must never be prefixed `NEXT_PUBLIC_` or
-   exposed in client code. Rotate any value that was ever committed.
-4. **Hosting.** Deploy `platform/` to Vercel or Netlify with Node 20+. Set the
-   project root to `platform/` (not the repository root) and use the standard
-   Next.js build (`npm run build`). No custom rewrites are required.
-   For **Netlify**, `netlify.toml` at the repository root sets `base = "platform"`;
-   the OpenNext adapter handles the App Router, SSR, route handlers and middleware.
-   Use a **separate free Netlify team** from any live landing page so credit
-   exhaustion cannot pause both sites.
-5. **Type generation on the clean checkout.** Run `npm ci`, then
-   `npx next typegen` (or start the dev server once), then `npx tsc --noEmit`
-   and `npx vitest run` before publishing the build.
-6. **Hourly completion cron.** Schedule `GET /api/cron/complete` once per hour
-   with header `x-cron-secret: <CRON_SECRET>` (e.g. Vercel Cron or an external
-   scheduler). On **Netlify**, `netlify/functions/complete-bookings.mjs` is a
-   scheduled function (`@hourly`) that calls this route with `CRON_SECRET`; no
-   business logic or service-role key is duplicated in the function.
-   Confirm a wrong secret returns 401 and a valid call returns
-   `{"completed": n}`.
-7. **Verify live, then redirect the old site.** Run the same happy-path e2e
-   against the deployed URL (point Playwright's `use.baseURL` in
-   `playwright.config.ts` at the deployment and disable its local `webServer`,
-   or supply a deployment-specific config; set the test secrets for that
-   environment). Do **not** run destructive admin fixtures against real
-   customer data without a clean test project. Check
-   `/p/restore-by-maya` shows the real legacy messages and no card fields, the
-   signed-link flow works, and the admin metrics load. Only then switch
-   `restorebymaya.netlify.app` from the banner to a full redirect to the
-   platform profile.
-8. **Old-site banner reconciliation (important).** This worktree's root
-   `index.html` is the committed, richer version; the live uncommitted version
-   in the main checkout is the simplified one. Do **not** overwrite the live
-   file with this worktree's copy. Manually add the small `#platform-banner`
-   block from this worktree's `index.html` to the live file, replace both
-   `https://YOUR-PLATFORM-URL.example` placeholders with the deployed URL, and
-   keep the live file's existing content. Remove the banner only when the full
-   redirect is switched on.
+The hosting is **one free Netlify project** (`restorebymaya`, site ID
+`e81681a0-4506-4a05-8c43-881f4288d8db`) in the `RestoreByMaya` Free team. The
+old static landing deploy was replaced at the same URL; its earlier deploy
+remains in the deploy history as a rollback point. A second free team is not
+available on this plan, so do not create one.
 
-No deploy, push, merge, remote service creation or publication was performed by
-the implementer.
+1. **Supabase project** `beauty-agenda` (ref `imdvrlndwnrtjzjbuqnt`, West EU /
+   Ireland, Free). Migrations `0001`–`0005` and the seed were applied with the
+   CLI; `0006` was applied after discovering that a migrations-only rebuild
+   drops Supabase's default table grants. Current state: 2 active profiles,
+   7 services, 2 availability rules, 7 complementarity pairs, RLS on 10 tables.
+2. **Git**: public repo `https://github.com/Zsolt-85/beauty-agenda`, connected
+   to the Netlify project via the Netlify GitHub App (installed with access to
+   this repo only). `main` is the production branch; pushes auto-deploy.
+3. **Build**: `netlify.toml` sets `base = "platform"`, `command = "npm run build"`,
+   `publish = ".next"`, `functions = "netlify/functions"` and declares
+   `[[plugins]] package = "@netlify/plugin-nextjs"`. The plugin declaration is
+   **required** whenever the adapter is pinned in `package.json`; without it
+   Netlify uploads `.next` as static files and every dynamic route 404s.
+4. **Environment**: all six keys are stored in Netlify → Keys and secrets,
+   scoped to Live app (and previews/branches): `NEXT_PUBLIC_SUPABASE_URL`,
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_SECRET`,
+   `LINK_SECRET`, `CRON_SECRET`. The four sensitive ones are marked *Secret*.
+   Values entered during the link-repository wizard are **not** persisted to the
+   project; they must be imported through Keys and secrets.
+5. **Cron**: `netlify/functions/complete-bookings.mjs` is a `@hourly` scheduled
+   function that calls `/api/cron/complete` with `x-cron-secret: CRON_SECRET`.
+   Verified with *Run now*: `[cron] completed bookings: 0`. A direct call with a
+   wrong secret returns 401.
+6. **Live verification (2026-12-18)**: catalog lists both providers in RO/HU/EN;
+   the provider profile shows contact links, FAQ and four real gallery images;
+   a generated-slot booking was created, viewed and cancelled through the signed
+   `/my` link; the admin console loads live profiles, services, bookings and
+   audit data. `npm run build` and all tests were green at deploy commit
+   `d646793`.
+
+### Credits and cost discipline
+
+The Free team has a hard **300 credits/month**; each production deploy costs 15.
+After the cutover, ~195 credits remained in the Dec 3 – Jan 2 period. Avoid
+no-op deploys: batch config/docs changes, and do not create extra Netlify teams
+or projects. There is no custom domain yet; buy `beautyagenda.ro` only after the
+first paying customer, then add it in Netlify Domain management.
+
+### Secrets lifecycle
+
+Supabase legacy `anon`/`service_role` JWT keys retire in early 2027. The
+dashboard now offers `sb_publishable_*` and `sb_secret_*` keys. Migrating the app
+to those is a free, zero-cost task to schedule before the retirement date. Never
+commit a key, and rotate anything that has appeared in a chat log or screenshot.
 
 ---
 
@@ -214,3 +202,6 @@ perform this against production without the partner's authorization.
 - No provider can see another provider's client list: there is no lead entity,
   no provider-scoped client API, and anon keys cannot read or insert `clients`
   or read `bookings`. All client writes go through the service-role RPC.
+- Provider self-service editing is admin-only in v1: the console can add
+  services, rules, exceptions and complementarity pairs but cannot edit or
+  delete existing ones. No photo upload, social links or website fields yet.
