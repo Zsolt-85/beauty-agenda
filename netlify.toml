@@ -1,2 +1,10 @@
 [build]
   base = "platform"
+  command = "npm run build"
+  publish = ".next"
+  functions = "netlify/functions"
+
+# Pinned Next.js adapter: required because @netlify/plugin-nextjs is a
+# declared dependency. It provisions the SSR/route-handler functions.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
