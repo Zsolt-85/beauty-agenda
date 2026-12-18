@@ -35,8 +35,7 @@ export default async function BookingPage({
       loadCatalog(),
       loadBookingPreview(profileId),
     ]);
-  } catch (error) {
-    console.error("[booking page] load failed", error);
+  } catch {
     return (
       <main className={styles.page}>
         <SiteHeader locale={locale} pathname={`/book/${profileId}`} />
