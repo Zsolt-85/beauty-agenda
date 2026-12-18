@@ -1,9 +1,12 @@
 # Beauty Agenda — launch & billing runbook
 
 Next.js 15 + Supabase (West EU / Ireland) implementation of the two-provider
-marketplace. Public site: **https://restorebymaya.netlify.app/** (the free
+marketplace. Public site: **https://beauty-agenda.netlify.app/** (the free
 `*.netlify.app` address; the paid domain `beautyagenda.ro` is deliberately not
-bought until the first paying customer).
+bought until the first paying customer). `beautyagenda.netlify.app` was already
+taken by another Netlify site, so the readable hyphenated name was used.
+The former `restorebymaya.netlify.app` address was retired on 2026-12-18 and
+now returns Netlify's "Site not found" — do not share it with clients.
 
 Provider pages: `/p/restore-by-maya` and `/p/nails-by-andreea`.
 Public catalog: `/`. Admin console: `/admin` (requires `ADMIN_SECRET`).
@@ -89,11 +92,12 @@ report missing Next route types. Generate them first with `npx next typegen`
 
 ## 3. Deployment (completed 2026-12-18)
 
-The hosting is **one free Netlify project** (`restorebymaya`, site ID
+The hosting is **one free Netlify project** (`beauty-agenda`, site ID
 `e81681a0-4506-4a05-8c43-881f4288d8db`) in the `RestoreByMaya` Free team. The
-old static landing deploy was replaced at the same URL; its earlier deploy
-remains in the deploy history as a rollback point. A second free team is not
-available on this plan, so do not create one.
+old static landing deploy was first replaced in place, then the project was
+renamed to `beauty-agenda`. Earlier deploys remain in the deploy history as a
+rollback point, but a rollback does not restore the old `*.netlify.app` name.
+A second free team is not available on this plan, so do not create one.
 
 1. **Supabase project** `beauty-agenda` (ref `imdvrlndwnrtjzjbuqnt`, West EU /
    Ireland, Free). Migrations `0001`–`0005` and the seed were applied with the
