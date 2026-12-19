@@ -68,7 +68,28 @@ export interface Profile {
   proof_url: string | null;
   status: ProfileStatus;
   trial_ends_at: IsoTimestamp | null;
+  /** End of the metered Pro desk access; null means no access. */
+  pro_access_until: IsoTimestamp | null;
+  /** Optional per-provider contact links; global brand links are the fallback. */
+  contact: ProviderContact;
   created_at: IsoTimestamp;
+}
+
+/** Provider-authored contact details shown on the public profile. */
+export interface ProviderContact {
+  phoneDisplay?: string;
+  whatsapp?: string;
+  facebook?: string;
+}
+
+/** A one-time code issued by admin after offline payment, worth N days of Pro. */
+export interface ProviderAccessCode {
+  id: string;
+  code: string;
+  profile_id: string;
+  duration_days: number;
+  created_at: IsoTimestamp;
+  redeemed_at: IsoTimestamp | null;
 }
 
 /** A bookable service. `price_display` is free text and is never charged. */
