@@ -41,6 +41,7 @@ const ALLOWED_TABLES = new Set([
   "reviews",
   "referral_credits",
   "complementary_services",
+  "provider_access_codes",
 ]);
 
 // Test-only control for the "failure after the status claim, before commit"
@@ -124,6 +125,8 @@ table("profiles").push(
     proof_url: null,
     status: "active",
     trial_ends_at: isoIn(30),
+    pro_access_until: isoIn(7),
+    contact: {},
     created_at: SEEDED_AT,
   },
   {
@@ -138,6 +141,8 @@ table("profiles").push(
     proof_url: null,
     status: "active",
     trial_ends_at: isoIn(30),
+    pro_access_until: isoIn(7),
+    contact: {},
     created_at: SEEDED_AT,
   },
 );
@@ -392,6 +397,20 @@ async function handleRest(req, res, url) {
       updated.push(row);
     }
     respond(res, 200, updated, req);
+    return;
+  }
+
+  if (req.method === "DELETE") {
+    if (role !== "service") {
+      send(res, 401, { message: "RLS: writes require the service role" });
+      return;
+    }
+    const filters = filtersOf(url);
+    rowsByTable.set(
+      name,
+      table(name).filter((row) => !matches(row, filters)),
+    );
+    respond(res, 200, [], req);
     return;
   }
 

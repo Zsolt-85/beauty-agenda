@@ -8,7 +8,7 @@
 
 import { randomInt } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { RouteError } from "./admin";
+import { RouteError } from "./route-error";
 import { getSupabaseAdminClient } from "./supabase/server";
 
 /** Excludes 0/O/1/I so a code can be read aloud over WhatsApp. */
@@ -37,7 +37,7 @@ export async function redeemAccessCode(
 ): Promise<{ accessUntil: string }> {
   const normalized = String(code ?? "").trim().toUpperCase();
   if (!/^BA-30-[A-Z2-9]{4}$/.test(normalized)) {
-    throw new RouteError("Enter a valid access code", 400);
+    throw new RouteError("Enter a valid access code", 422);
   }
 
   const { data: row, error: lookupError } = await client
@@ -46,7 +46,7 @@ export async function redeemAccessCode(
     .eq("code", normalized)
     .maybeSingle();
   if (lookupError) throw new RouteError(lookupError.message, 502);
-  if (!row) throw new RouteError("This code was not found", 404);
+  if (!row) throw new RouteError("This code was not found", 422);
   if (row.redeemed_at) throw new RouteError("This code has already been used", 409);
   if (row.profile_id !== profileId) {
     throw new RouteError("This code belongs to another provider", 403);
@@ -66,7 +66,7 @@ export async function redeemAccessCode(
     .from("provider_access_codes")
     .update({ redeemed_at: now.toISOString() })
     .eq("id", row.id)
-    .eq("redeemed_at", null)
+    .is("redeemed_at", null)
     .select("id")
     .maybeSingle();
   if (claimError) throw new RouteError(claimError.message, 502);

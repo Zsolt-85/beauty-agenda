@@ -21,6 +21,8 @@ import {
   addService,
   approveProfile,
   getAdminState,
+  makeAccessCode,
+  makeProLink,
   markBookingComplete,
   pauseProfile,
   registerProvider,
@@ -103,6 +105,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           throw new RouteError("Booking ID is required");
         }
         return NextResponse.json(await markBookingComplete(body.bookingId.trim()));
+
+      case "make_access_code":
+        requireAdmin(request);
+        return NextResponse.json(await makeAccessCode(profileIdOf(body)));
+
+      case "make_pro_link":
+        requireAdmin(request);
+        return NextResponse.json(await makeProLink(profileIdOf(body)));
 
       case "addService":
         requireAdmin(request);

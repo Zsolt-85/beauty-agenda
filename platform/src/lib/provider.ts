@@ -1,0 +1,208 @@
+/**
+ * Server-only Pro desk operations. Every action is scoped to the profile id
+ * from the verified token; a `profileId` in the request body is ignored.
+ */
+
+import { addAvailabilityException, addAvailabilityRule, addService } from "./admin";
+import type {
+  AvailabilityException,
+  AvailabilityRule,
+  Profile,
+  Service,
+} from "./db/types";
+import { redeemAccessCode } from "./pro-access";
+import { computeProviderStats, type ProviderStats } from "./pro-stats";
+import { RouteError } from "./route-error";
+import { getSupabaseAdminClient } from "./supabase/server";
+
+export interface ProviderState {
+  profile: Profile;
+  services: Service[];
+  rules: AvailabilityRule[];
+  exceptions: AvailabilityException[];
+  accessUntil: string | null;
+  stats: ProviderStats;
+}
+
+function text(value: unknown, label: string): string {
+  const result = typeof value === "string" ? value.trim() : "";
+  if (!result) throw new RouteError(`${label} is required`, 422);
+  return result;
+}
+
+function idOf(input: Record<string, unknown>): string {
+  return text(input.id, "ID");
+}
+
+async function audit(profileId: string, action: string, target: string): Promise<void> {
+  const { error } = await getSupabaseAdminClient()
+    .from("admin_actions")
+    .insert({ actor: `provider:${profileId}`, action, target });
+  if (error) throw new RouteError(error.message, 502);
+}
+
+export async function getProviderState(profileId: string): Promise<ProviderState> {
+  const client = getSupabaseAdminClient();
+  const [profile, services, rules, exceptions, clients, bookings, reviews, credits] =
+    await Promise.all([
+      client.from("profiles").select("*").eq("id", profileId).single(),
+      client.from("services").select("*").eq("profile_id", profileId),
+      client.from("availability_rules").select("*").eq("profile_id", profileId),
+      client.from("availability_exceptions").select("*").eq("profile_id", profileId),
+      client.from("clients").select("*"),
+      client.from("bookings").select("*").eq("profile_id", profileId),
+      client.from("reviews").select("*").eq("profile_id", profileId),
+      client.from("referral_credits").select("*"),
+    ]);
+  for (const result of [profile, services, rules, exceptions, clients, bookings, reviews, credits]) {
+    if (result.error) throw new RouteError(result.error.message, 502);
+  }
+  if (!profile.data) throw new RouteError("Provider not found", 404);
+
+  const stats = computeProviderStats({
+    profileId,
+    now: new Date(),
+    bookings: (bookings.data ?? []) as never,
+    clients: (clients.data ?? []) as never,
+    reviews: (reviews.data ?? []) as never,
+    credits: (credits.data ?? []) as never,
+    rules: (rules.data ?? []) as never,
+    exceptions: (exceptions.data ?? []) as never,
+  });
+
+  return {
+    profile: profile.data as Profile,
+    services: (services.data ?? []) as Service[],
+    rules: (rules.data ?? []) as AvailabilityRule[],
+    exceptions: (exceptions.data ?? []) as AvailabilityException[],
+    accessUntil: (profile.data as Profile).pro_access_until,
+    stats,
+  };
+}
+
+export async function applyProviderAction(
+  profileId: string,
+  action: string,
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const input = (body.input && typeof body.input === "object" ? body.input : {}) as Record<string, unknown>;
+  const client = getSupabaseAdminClient();
+
+  switch (action) {
+    case "redeem": {
+      const result = await redeemAccessCode(text(body.code, "Access code"), profileId);
+      await audit(profileId, "redeem_access_code", profileId);
+      return result;
+    }
+
+    case "addService":
+      return addService({
+        ...input,
+        profileId,
+        durationMin: input.durationMin ?? input.duration_min,
+        priceDisplay: input.priceDisplay ?? input.price_display,
+      });
+
+    case "updateService": {
+      const id = idOf(input);
+      const patch: Record<string, unknown> = {};
+      for (const [from, to] of [
+        ["name", "name"],
+        ["description", "description"],
+        ["durationMin", "duration_min"],
+        ["duration_min", "duration_min"],
+        ["priceDisplay", "price_display"],
+        ["price_display", "price_display"],
+      ]) {
+        if (input[from] !== undefined) patch[to] = input[from];
+      }
+      const { data, error } = await client
+        .from("services")
+        .update(patch)
+        .eq("id", id)
+        .eq("profile_id", profileId)
+        .select()
+        .single();
+      if (error || !data) throw new RouteError("Service not found", 404);
+      await audit(profileId, "update_service", id);
+      return data as Record<string, unknown>;
+    }
+
+    case "setServiceActive": {
+      const id = idOf(input);
+      if (typeof input.active !== "boolean") throw new RouteError("active must be a boolean", 422);
+      const { data, error } = await client
+        .from("services")
+        .update({ active: input.active })
+        .eq("id", id)
+        .eq("profile_id", profileId)
+        .select()
+        .single();
+      if (error || !data) throw new RouteError("Service not found", 404);
+      await audit(profileId, "set_service_active", id);
+      return data as Record<string, unknown>;
+    }
+
+    case "addRule":
+      return addAvailabilityRule({
+        ...input,
+        profileId,
+        startTime: input.startTime ?? input.start_time,
+        endTime: input.endTime ?? input.end_time,
+        slotMinutes: input.slotMinutes ?? input.slot_minutes,
+      });
+
+    case "deleteRule": {
+      const id = idOf(input);
+      const { error } = await client
+        .from("availability_rules")
+        .delete()
+        .eq("id", id)
+        .eq("profile_id", profileId);
+      if (error) throw new RouteError(error.message, 502);
+      await audit(profileId, "delete_availability_rule", id);
+      return { id };
+    }
+
+    case "addException":
+      return addAvailabilityException({
+        ...input,
+        profileId,
+        startTime: input.startTime ?? input.start_time,
+        endTime: input.endTime ?? input.end_time,
+      });
+
+    case "deleteException": {
+      const id = idOf(input);
+      const { error } = await client
+        .from("availability_exceptions")
+        .delete()
+        .eq("id", id)
+        .eq("profile_id", profileId);
+      if (error) throw new RouteError(error.message, 502);
+      await audit(profileId, "delete_availability_exception", id);
+      return { id };
+    }
+
+    case "saveProfile": {
+      const contact: Record<string, string> = {};
+      for (const key of ["phoneDisplay", "whatsapp", "facebook"] as const) {
+        if (typeof input[key] === "string" && input[key].trim()) contact[key] = input[key].trim();
+      }
+      const patch: Record<string, unknown> = { contact };
+      if (typeof input.description === "string") patch.description = input.description.trim() || null;
+      const { data, error } = await client
+        .from("profiles")
+        .update(patch)
+        .eq("id", profileId)
+        .select()
+        .single();
+      if (error || !data) throw new RouteError("Provider not found", 404);
+      await audit(profileId, "save_profile", profileId);
+      return data as Record<string, unknown>;
+    }
+
+    default:
+      throw new RouteError(`Unknown action: ${action}`);
+  }
+}

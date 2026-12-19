@@ -22,20 +22,16 @@ import type {
   RegisterProviderInput,
 } from "@/lib/db/types";
 import { normalizePhone } from "@/lib/phone";
+import { generateAccessCode } from "./pro-access";
+import { signProviderToken } from "./signed-links";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 const TRIAL_MS = BUSINESS.trialDays * 24 * 60 * 60 * 1000;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export class RouteError extends Error {
-  constructor(
-    message: string,
-    readonly status: number = 400,
-  ) {
-    super(message);
-  }
-}
+import { RouteError } from "./route-error";
+export { RouteError } from "./route-error";
 
 function trialEndsAt(from: Date = new Date()): string {
   return new Date(from.getTime() + TRIAL_MS).toISOString();
@@ -333,7 +329,11 @@ async function setStatus(
 ): Promise<Record<string, unknown>> {
   const profileId = requiredText(id, "Profile ID");
   const patch: Record<string, unknown> = { status };
-  if (resetTrial) patch.trial_ends_at = trialEndsAt();
+  if (resetTrial) {
+    patch.trial_ends_at = trialEndsAt();
+    // Seven days of Pro start when the provider goes live, not at registration.
+    patch.pro_access_until = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  }
 
   const { data, error } = await getSupabaseAdminClient()
     .from("profiles")
@@ -350,6 +350,28 @@ async function setStatus(
 /** Approval makes a profile public and starts a fresh 30-day trial. */
 export async function approveProfile(id: string): Promise<Record<string, unknown>> {
   return setStatus(id, "active", true, "approve");
+}
+
+/** Create a one-time 30-day code after offline payment is arranged. */
+export async function makeAccessCode(profileId: string) {
+  const id = requiredText(profileId, "Profile ID");
+  await requireActiveProfile(id);
+  const row = await insertRow("provider_access_codes", {
+    code: generateAccessCode(),
+    profile_id: id,
+    duration_days: 30,
+  });
+  await recordAdminAction("make_access_code", id);
+  return row;
+}
+
+/** Issue a passwordless Pro link; the owner delivers it on WhatsApp. */
+export async function makeProLink(profileId: string) {
+  const id = requiredText(profileId, "Profile ID");
+  await requireActiveProfile(id);
+  const token = signProviderToken(id, new Date(Date.now() + 365 * 24 * 60 * 60 * 1000));
+  await recordAdminAction("make_pro_link", id);
+  return { token, url: `/pro?token=${token}` };
 }
 
 /** Non-payment is a soft pause; the profile is never deleted. */

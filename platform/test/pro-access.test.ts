@@ -38,6 +38,7 @@ function fakeClient(rows: { code?: FakeRow; profile?: FakeRow }) {
       return chain;
     },
     eq: () => chain,
+    is: () => chain,
     async maybeSingle() {
       if (table === "provider_access_codes") {
         return { data: state.code ?? null, error: null };
