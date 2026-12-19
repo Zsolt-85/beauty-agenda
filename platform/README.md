@@ -41,9 +41,14 @@ configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
     unchanged: this only gives the roles permission to be evaluated by RLS.
 - UI chrome in RO/HU/EN. Provider-authored text and legacy messages are never
   translated or rewritten.
-- 112 unit/schema tests and 51 Playwright e2e tests, including the full launch
-  happy path in `test/e2e/happy-path.spec.ts` and the ported-content checks in
-  `test/e2e/landing-content.spec.ts`.
+- Mobile layout reserves a 72px bottom strip for Netlify's free-plan badge
+  (`--nl-badge-zone`): the scrollable area ends above it, fixed bottom bars and
+  the booking modal are lifted above it, and an opaque dock fills the strip.
+  The badge cannot cover a link, button or text on any mobile page.
+- 112 unit/schema tests and 56 Playwright e2e tests, including the full launch
+  happy path in `test/e2e/happy-path.spec.ts`, the ported-content checks in
+  `test/e2e/landing-content.spec.ts` and the mobile badge-overlap guard in
+  `test/e2e/mobile-badge.spec.ts`.
 
 ### Content provenance
 

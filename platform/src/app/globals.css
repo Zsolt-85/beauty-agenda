@@ -62,6 +62,38 @@ a {
   outline-offset: 2px;
 }
 
+@media (max-width: 767px) {
+  /* The badge is 64px tall; keep 8px of breathing room under the bottom bar. */
+  :root {
+    --nl-badge-zone: 72px;
+  }
+
+  /* The badge owns the bottom strip. Scrolling happens in a body-sized
+     viewport that ends above it, so no text or control can enter the strip. */
+  html {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    height: calc(100dvh - var(--nl-badge-zone));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  /* Opaque dock for the injected badge. */
+  body::after {
+    content: "";
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: var(--nl-badge-zone);
+    z-index: 19;
+    background: var(--color-paper);
+  }
+}
+
 .skip-link {
   position: fixed;
   top: -100px;

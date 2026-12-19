@@ -129,3 +129,11 @@
     text-decoration: none;
   }
 }
+
+/* On phones the bottom navigation is also fixed. Stack the booking CTA above
+   it, then above the badge strip, so neither bar lands under the badge. */
+@media (max-width: 767px) {
+  .mobileBar {
+    bottom: calc(var(--nl-badge-zone) + 56px + env(safe-area-inset-bottom, 0px));
+  }
+}

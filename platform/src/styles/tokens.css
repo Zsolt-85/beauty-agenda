@@ -36,4 +36,8 @@
   --motion-duration: 180ms;
   --motion-duration-slow: 240ms;
   --motion-ease: ease;
+
+  /* Netlify's free-plan badge is a fixed bottom-right iframe. On mobile the
+     layout reserves this strip so the badge never sits on a link or button. */
+  --nl-badge-zone: 0px;
 }
