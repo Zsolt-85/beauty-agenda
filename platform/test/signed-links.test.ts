@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   signClientToken,
+  signProviderToken,
   verifyClientToken,
   verifyClientTokenForPurpose,
+  verifyProviderToken,
 } from "../src/lib/signed-links";
 
 const CLIENT_ID = "11111111-2222-4333-8444-555555555555";
+const PROFILE_ID = "a0000000-0000-4000-8000-000000000001";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -58,6 +61,23 @@ describe("signed client links", () => {
     expect(verifyClientToken(token)?.purpose).toBe("review");
     expect(verifyClientTokenForPurpose(token, "bookings")).toBeNull();
     expect(verifyClientTokenForPurpose(token, "review")?.clientId).toBe(CLIENT_ID);
+  });
+
+  it("verifies a provider token and rejects other purposes", () => {
+    vi.stubEnv("LINK_SECRET", "unit-test-link-secret");
+    const expiresAt = new Date("2030-01-02T03:04:05.000Z");
+    const token = signProviderToken(PROFILE_ID, expiresAt);
+
+    expect(verifyProviderToken(token)).toEqual({
+      profileId: PROFILE_ID,
+      purpose: "provider",
+      expiresAt,
+    });
+    expect(verifyProviderToken(signClientToken(CLIENT_ID, "bookings", expiresAt))).toBeNull();
+    const payload = token.split(".")[0]!;
+    const flipped = payload.slice(0, -1) + (payload.endsWith("A") ? "B" : "A");
+    expect(verifyProviderToken(`${flipped}.${token.split(".")[1]}`)).toBeNull();
+    expect(verifyClientToken(token)).toBeNull();
   });
 
   it("fails closed when LINK_SECRET is missing", () => {

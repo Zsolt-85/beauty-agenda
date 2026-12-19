@@ -111,3 +111,60 @@ export function verifyClientTokenForPurpose(
   const claims = verifyClientToken(token);
   return claims && claims.purpose === expected ? claims : null;
 }
+
+export interface ProviderTokenPayload {
+  profileId: string;
+  purpose: "provider";
+  expiresAt: Date;
+}
+
+/**
+ * Passwordless access to the Pro desk. Carries a profile id, never a client id.
+ * The secret and HMAC are the same as client links; the payload shape and
+ * purpose keep the two flows separate.
+ */
+export function signProviderToken(profileId: string, expiresAt: Date): string {
+  const secret = linkSecret();
+  if (!secret) throw new Error("Missing LINK_SECRET. Provider links cannot be issued.");
+  if (typeof profileId !== "string" || profileId.length === 0) {
+    throw new Error("A profileId is required to sign a provider link");
+  }
+  if (!(expiresAt instanceof Date) || Number.isNaN(expiresAt.getTime())) {
+    throw new Error("expiresAt must be a valid Date");
+  }
+
+  const payload = Buffer.from(
+    JSON.stringify({ profileId, purpose: "provider", expiresAt: expiresAt.toISOString() }),
+  ).toString("base64url");
+  return `${payload}.${mac(payload, secret)}`;
+}
+
+/** Rejects client links and tampered/expired tokens before the desk sees them. */
+export function verifyProviderToken(token: string): ProviderTokenPayload | null {
+  const secret = linkSecret();
+  if (!secret || typeof token !== "string") return null;
+
+  const parts = token.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const [payload, signature] = parts;
+
+  try {
+    const expected = Buffer.from(mac(payload, secret), "base64url");
+    const actual = Buffer.from(signature, "base64url");
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      return null;
+    }
+
+    const parsed: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const { profileId, purpose, expiresAt } = parsed as Record<string, unknown>;
+    if (typeof profileId !== "string" || profileId.length === 0) return null;
+    if (purpose !== "provider" || typeof expiresAt !== "string") return null;
+
+    const expires = new Date(expiresAt);
+    if (Number.isNaN(expires.getTime()) || expires.getTime() <= Date.now()) return null;
+    return { profileId, purpose: "provider", expiresAt: expires };
+  } catch {
+    return null;
+  }
+}
