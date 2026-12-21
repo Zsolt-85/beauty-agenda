@@ -28,7 +28,7 @@ configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
 - Retired landing-page essentials were ported into the provider profile: direct
   WhatsApp / phone / Facebook links, the original FAQ and the real photo gallery
   (`src/lib/content.ts`, `src/components/LandingExtras.tsx`).
-- Seven SQL migrations and a two-provider seed:
+- Eight SQL migrations and a two-provider seed:
   - `0001_init.sql` — ten tables, RLS, integrity triggers and indexes. Clients
     have no anon INSERT policy; every write goes through the service-role RPC.
   - `0002_create_booking.sql` — atomic client upsert + booking insert/reschedule.
@@ -44,6 +44,9 @@ configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
   - `0007_pro_access.sql` — `profiles.pro_access_until`, optional per-provider
     `profiles.contact`, and one-time `provider_access_codes`. Admin issues a code
     after offline payment; the provider redeems it for 30 more days.
+  - `0008_enable_code_rls.sql` — corrective RLS enablement for the code table
+    (0007 was applied before that statement was added); default-deny keeps codes
+    away from the public anon key.
 - UI chrome in RO/HU/EN. Provider-authored text and legacy messages are never
   translated or rewritten.
 - Mobile layout reserves a 72px bottom strip for Netlify's free-plan badge
@@ -52,7 +55,7 @@ configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
   The badge cannot cover a link, button or text on any mobile page.
 - A header "How it works" help button and inline balloons explain every view
   in RO/HU/EN (`src/components/help/`); admin help is English-only.
-- 124 unit/schema tests and 71 Playwright e2e tests, including the full launch
+- 125 unit/schema tests and 73 Playwright e2e tests, including the full launch
   happy path, ported content, the mobile badge-overlap guard, Pro access,
   the Pro desk and the help system.
 

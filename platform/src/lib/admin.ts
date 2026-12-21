@@ -135,10 +135,14 @@ async function insertRow(
   return (data ?? {}) as Record<string, unknown>;
 }
 
-async function recordAdminAction(action: string, target: string): Promise<void> {
+async function recordAdminAction(
+  action: string,
+  target: string,
+  actor = "admin",
+): Promise<void> {
   const { error } = await getSupabaseAdminClient()
     .from("admin_actions")
-    .insert({ actor: "admin", action, target });
+    .insert({ actor, action, target });
   if (error) throw new RouteError(error.message, 502);
 }
 
@@ -392,7 +396,7 @@ export async function activateProfile(id: string): Promise<Record<string, unknow
   return setStatus(id, "active", false, "activate");
 }
 
-export async function addService(body: Record<string, unknown>) {
+export async function addService(body: Record<string, unknown>, actor = "admin") {
   const profileId = requiredText(body.profileId, "Profile ID");
   await requireActiveProfile(profileId);
   const durationMin = positiveInt(body.durationMin, "Duration (minutes)");
@@ -429,11 +433,11 @@ export async function addService(body: Record<string, unknown>) {
     price_display: requiredText(body.priceDisplay, "Price (display only)"),
     active: true,
   });
-  await recordAdminAction("add_service", profileId);
+  await recordAdminAction("add_service", profileId, actor);
   return row;
 }
 
-export async function addAvailabilityRule(body: Record<string, unknown>) {
+export async function addAvailabilityRule(body: Record<string, unknown>, actor = "admin") {
   const profileId = requiredText(body.profileId, "Profile ID");
   await requireActiveProfile(profileId);
   const start = timeOfDay(body.startTime, "Start time");
@@ -464,11 +468,11 @@ export async function addAvailabilityRule(body: Record<string, unknown>) {
     end_time: end,
     slot_minutes: slotMinutes,
   });
-  await recordAdminAction("add_availability_rule", profileId);
+  await recordAdminAction("add_availability_rule", profileId, actor);
   return row;
 }
 
-export async function addAvailabilityException(body: Record<string, unknown>) {
+export async function addAvailabilityException(body: Record<string, unknown>, actor = "admin") {
   const profileId = requiredText(body.profileId, "Profile ID");
   await requireActiveProfile(profileId);
   const start = optionalTimeOfDay(body.startTime, "Start time");
@@ -486,7 +490,7 @@ export async function addAvailabilityException(body: Record<string, unknown>) {
     end_time: end,
     reason: optionalText(body.reason, "Reason"),
   });
-  await recordAdminAction("add_availability_exception", profileId);
+  await recordAdminAction("add_availability_exception", profileId, actor);
   return row;
 }
 

@@ -50,7 +50,10 @@ export async function getProviderState(profileId: string): Promise<ProviderState
       client.from("availability_rules").select("*").eq("profile_id", profileId),
       client.from("availability_exceptions").select("*").eq("profile_id", profileId),
       client.from("clients").select("*"),
-      client.from("bookings").select("*").eq("profile_id", profileId),
+      // All bookings are needed: cross-bookings happen at OTHER providers for
+      // clients originally referred by this one. computeProviderStats filters
+      // the provider's own rows before calculating headline numbers.
+      client.from("bookings").select("*"),
       client.from("reviews").select("*").eq("profile_id", profileId),
       client.from("referral_credits").select("*"),
     ]);
@@ -92,6 +95,22 @@ export async function applyProviderAction(
   ) as Record<string, unknown>;
   const client = getSupabaseAdminClient();
 
+  // A valid 365-day link must not keep edit rights after metered access ends.
+  // Redemption is the only action allowed while the desk is locked.
+  if (action !== "redeem") {
+    const { data, error } = await client
+      .from("profiles")
+      .select("pro_access_until")
+      .eq("id", profileId)
+      .single();
+    if (error) throw new RouteError(error.message, 502);
+    const until = data?.pro_access_until ? new Date(data.pro_access_until).getTime() : 0;
+    if (until <= Date.now()) {
+      throw new RouteError("Pro access has expired. Extend it to keep editing.", 403);
+    }
+  }
+
+  const actor = `provider:${profileId}`;
   switch (action) {
     case "redeem": {
       const result = await redeemAccessCode(text(body.code, "Access code"), profileId);
@@ -100,12 +119,15 @@ export async function applyProviderAction(
     }
 
     case "addService":
-      return addService({
-        ...input,
-        profileId,
-        durationMin: input.durationMin ?? input.duration_min,
-        priceDisplay: input.priceDisplay ?? input.price_display,
-      });
+      return addService(
+        {
+          ...input,
+          profileId,
+          durationMin: input.durationMin ?? input.duration_min,
+          priceDisplay: input.priceDisplay ?? input.price_display,
+        },
+        actor,
+      );
 
     case "updateService": {
       const id = idOf(input);
@@ -148,13 +170,16 @@ export async function applyProviderAction(
     }
 
     case "addRule":
-      return addAvailabilityRule({
-        ...input,
-        profileId,
-        startTime: input.startTime ?? input.start_time,
-        endTime: input.endTime ?? input.end_time,
-        slotMinutes: input.slotMinutes ?? input.slot_minutes,
-      });
+      return addAvailabilityRule(
+        {
+          ...input,
+          profileId,
+          startTime: input.startTime ?? input.start_time,
+          endTime: input.endTime ?? input.end_time,
+          slotMinutes: input.slotMinutes ?? input.slot_minutes,
+        },
+        actor,
+      );
 
     case "deleteRule": {
       const id = idOf(input);
@@ -169,12 +194,15 @@ export async function applyProviderAction(
     }
 
     case "addException":
-      return addAvailabilityException({
-        ...input,
-        profileId,
-        startTime: input.startTime ?? input.start_time,
-        endTime: input.endTime ?? input.end_time,
-      });
+      return addAvailabilityException(
+        {
+          ...input,
+          profileId,
+          startTime: input.startTime ?? input.start_time,
+          endTime: input.endTime ?? input.end_time,
+        },
+        actor,
+      );
 
     case "deleteException": {
       const id = idOf(input);

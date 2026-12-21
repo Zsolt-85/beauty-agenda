@@ -20,8 +20,10 @@ create table if not exists public.provider_access_codes (
 create index provider_access_codes_profile_idx
   on public.provider_access_codes (profile_id);
 
--- RLS stays enabled with no new policies. 0006 already grants service_role on
--- new tables, so only server code can issue or redeem codes.
+-- Issued codes are credentials. 0006 grants reads to anon/authenticated for all
+-- tables, so RLS MUST be on here: with no policies it is default-deny for them
+-- and only the service-role server can issue or redeem codes.
+alter table public.provider_access_codes enable row level security;
 
 -- Existing active providers get a fresh 7 days so nobody starts locked.
 update public.profiles

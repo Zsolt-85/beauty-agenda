@@ -7,6 +7,14 @@ const MIGRATION_PATH = fileURLToPath(
   new URL("../supabase/migrations/0001_init.sql", import.meta.url),
 );
 
+it("enables RLS on the access-code table so anon keys cannot read issued codes", () => {
+  const sql = readFileSync(
+    fileURLToPath(new URL("../supabase/migrations/0007_pro_access.sql", import.meta.url)),
+    "utf8",
+  );
+  expect(sql).toMatch(/alter table public\.provider_access_codes enable row level security/i);
+});
+
 const TABLES = [
   "profiles",
   "services",
