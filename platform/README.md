@@ -10,6 +10,7 @@ now returns Netlify's "Site not found" — do not share it with clients.
 
 Provider pages: `/p/restore-by-maya` and `/p/nails-by-andreea`.
 Public catalog: `/`. Admin console: `/admin` (requires `ADMIN_SECRET`).
+Provider desk: `/pro?token=…` (the signed link issued from admin → Pro access).
 
 **No credentials or card data belong in this repo.** The only committed
 configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
@@ -19,14 +20,15 @@ configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
 ## 1. What exists
 
 - Next.js App Router pages: catalog, provider profile, booking, client portal
-  (`/my`), verified reviews (`/review/[token]`), registration and admin console.
+  (`/my`), verified reviews (`/review/[token]`), registration, admin console and
+  a self-service Pro desk (`/pro`) with a 7-day free trial and 30-day access codes.
 - Server-only API routes for registration/admin actions, booking creation and
   changes, reviews, and the completion cron. All privileged writes use the
   service-role key; none of the secrets reach the browser.
 - Retired landing-page essentials were ported into the provider profile: direct
   WhatsApp / phone / Facebook links, the original FAQ and the real photo gallery
   (`src/lib/content.ts`, `src/components/LandingExtras.tsx`).
-- Six SQL migrations and a two-provider seed:
+- Seven SQL migrations and a two-provider seed:
   - `0001_init.sql` — ten tables, RLS, integrity triggers and indexes. Clients
     have no anon INSERT policy; every write goes through the service-role RPC.
   - `0002_create_booking.sql` — atomic client upsert + booking insert/reschedule.
@@ -39,16 +41,20 @@ configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
   - `0006_grant_reads.sql` — restores table-level SELECT for `anon`/`authenticated`
     and ALL for `service_role` after a migrations-only database rebuild. RLS is
     unchanged: this only gives the roles permission to be evaluated by RLS.
+  - `0007_pro_access.sql` — `profiles.pro_access_until`, optional per-provider
+    `profiles.contact`, and one-time `provider_access_codes`. Admin issues a code
+    after offline payment; the provider redeems it for 30 more days.
 - UI chrome in RO/HU/EN. Provider-authored text and legacy messages are never
   translated or rewritten.
 - Mobile layout reserves a 72px bottom strip for Netlify's free-plan badge
   (`--nl-badge-zone`): the scrollable area ends above it, fixed bottom bars and
   the booking modal are lifted above it, and an opaque dock fills the strip.
   The badge cannot cover a link, button or text on any mobile page.
-- 112 unit/schema tests and 56 Playwright e2e tests, including the full launch
-  happy path in `test/e2e/happy-path.spec.ts`, the ported-content checks in
-  `test/e2e/landing-content.spec.ts` and the mobile badge-overlap guard in
-  `test/e2e/mobile-badge.spec.ts`.
+- A header "How it works" help button and inline balloons explain every view
+  in RO/HU/EN (`src/components/help/`); admin help is English-only.
+- 124 unit/schema tests and 71 Playwright e2e tests, including the full launch
+  happy path, ported content, the mobile badge-overlap guard, Pro access,
+  the Pro desk and the help system.
 
 ### Content provenance
 
@@ -160,10 +166,14 @@ money-like object is the $5 referral-credit discount ledger.
 - **Trial:** a provider is listed and bookable immediately after admin approval,
   with no card and no review gate. `trial_ends_at` is stamped 30 days ahead at
   approval. Re-activating a paused provider does **not** restart the clock.
-- **Fee:** $20/month per business starts after the 30 days. Collection is manual:
-  bank transfer or cash, recorded by the admin in an offline billing sheet with
-  the provider name, month, amount and date. Write an `admin_actions` audit row
-  for each manual billing adjustment.
+- **Pro trial:** approval also grants **7 days of the Pro desk** from
+  `pro_access_until`. The public listing is independent — expiry only locks the
+  desk, never de-lists the provider.
+- **Fee:** $20 per 30 days of Pro starts after the 7-day trial. Collection is
+  manual: bank transfer or cash, recorded by the admin in an offline billing
+  sheet. The admin then issues a one-time code in **Pro access** and sends it on
+  WhatsApp; the provider redeems it in `/pro`. No card data or checkout exists.
+  The extend card states the price and steps plainly and has no auto-renewal.
 - **Founding providers (Maya and the nail artist):** per the agreed founding
   plan, the first three months are free and the $20 fee starts in month 4. The
   database only stores the 30-day trial stamp, so the admin must record the
