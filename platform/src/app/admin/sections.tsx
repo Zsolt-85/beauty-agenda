@@ -40,6 +40,7 @@ export const ADMIN_SECTIONS = [
   { id: "admin-bookings", labelKey: "admin.nav.bookings" },
   { id: "admin-services", labelKey: "admin.nav.services" },
   { id: "admin-credits", labelKey: "admin.nav.credits" },
+  { id: "admin-pro-access", labelKey: "admin.nav.proAccess" },
   { id: "admin-audit", labelKey: "admin.nav.audit" },
 ] as const;
 
@@ -130,6 +131,8 @@ const ACTION_KEYS: Record<string, string> = {
   add_availability_exception: "admin.audit.action.add_availability_exception",
   add_complementary: "admin.audit.action.add_complementary",
   remove_complementary: "admin.audit.action.remove_complementary",
+  make_access_code: "admin.audit.action.make_access_code",
+  make_pro_link: "admin.audit.action.make_pro_link",
 };
 
 /** Human action name for the capped audit list. */

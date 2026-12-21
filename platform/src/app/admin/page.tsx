@@ -13,10 +13,12 @@ import type {
   Booking,
   ComplementaryService,
   Profile,
+  ProviderAccessCode,
   Service,
 } from "@/lib/db/types";
 import { interpolate } from "@/lib/i18n/messages";
 import AuditSection from "./audit-section";
+import ProAccessSection from "./pro-access-section";
 import BookingsSection from "./bookings-section";
 import CreditsSection from "./credits-section";
 import MetricsPanel from "./metrics";
@@ -37,6 +39,7 @@ interface AdminPayload {
   availabilityExceptions: AvailabilityException[];
   complementaryServices: ComplementaryService[];
   bookings: Booking[];
+  providerAccessCodes: ProviderAccessCode[];
   metrics: AdminMetrics;
 }
 
@@ -249,6 +252,13 @@ export default function AdminPage() {
                 onAsk={ask}
               />
               <CreditsSection metrics={data.metrics} />
+              <ProAccessSection
+                profiles={data.profiles}
+                codes={data.providerAccessCodes ?? []}
+                busy={busy}
+                secret={secret}
+                onIssued={() => void load()}
+              />
               <AuditSection
                 actions={data.adminActions}
                 providerNames={providerNames}

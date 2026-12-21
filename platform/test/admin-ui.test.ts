@@ -29,7 +29,7 @@ describe("admin console sections", () => {
     expect(html).toContain("Body");
   });
 
-  it("exposes a rail of six labelled navigation links", () => {
+  it("exposes a rail of seven labelled navigation links", () => {
     const html = renderToStaticMarkup(createElement(AdminRail));
     const labels = ADMIN_SECTIONS.map((section) => adminText(section.labelKey));
     expect(labels).toEqual([
@@ -38,13 +38,14 @@ describe("admin console sections", () => {
       "Bookings",
       "Services",
       "Credits",
+      "Pro access",
       "Audit",
     ]);
     expect(html).toContain('aria-label="Admin sections"');
     for (const label of labels) {
       expect(html).toContain(`>${label}</a>`);
     }
-    expect([...html.matchAll(/<a /g)]).toHaveLength(6);
+    expect([...html.matchAll(/<a /g)]).toHaveLength(7);
   });
 
   it("formats ISO dates and masks UUID references instead of showing them", () => {

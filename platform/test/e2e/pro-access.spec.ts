@@ -98,3 +98,21 @@ test("admin issues a link and a code that a provider can redeem", async ({ reque
   const expected = new Date(Date.now() + 37 * 24 * 60 * 60 * 1000).toISOString();
   expect(new Date(accessUntil).getTime()).toBeGreaterThanOrEqual(new Date(expected).getTime() - 60000);
 });
+
+test("admin console issues a code and a pro link from the Pro access section", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByLabel("Admin secret").fill(ADMIN_SECRET);
+  await page.getByRole("button", { name: "Load profiles" }).click();
+  await page.getByRole("link", { name: "Pro access" }).click();
+
+  await page.getByTestId("admin-pro-provider").selectOption(PROFILE);
+  await page.getByTestId("admin-make-code").click();
+  await expect(page.getByTestId("admin-code-list")).toContainText(/BA-30-[A-Z2-9]{4}/);
+
+  await page.getByTestId("admin-make-link").click();
+  await expect(page.getByTestId("admin-pro-link")).toHaveValue(/^.+\..+$/);
+
+  await page.getByRole("link", { name: "Audit" }).click();
+  await expect(page.getByTestId("admin-audit-list")).toContainText("Issued Pro access code");
+  await expect(page.getByTestId("admin-audit-list")).toContainText("Issued Pro link");
+});

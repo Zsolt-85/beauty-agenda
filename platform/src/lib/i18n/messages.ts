@@ -33,6 +33,7 @@ const adminChrome: Catalogue = {
   "admin.nav.bookings": "Bookings",
   "admin.nav.services": "Services",
   "admin.nav.credits": "Credits",
+  "admin.nav.proAccess": "Pro access",
   "admin.nav.audit": "Audit",
   "admin.secret.label": "Admin secret",
   "admin.secret.load": "Load profiles",
@@ -58,6 +59,14 @@ const adminChrome: Catalogue = {
   "admin.services.lead": "Review the catalogue and edit an approved provider's offering.",
   "admin.credits.lead":
     "Display-only discount ledger counts, kept for audit. No monetary data is collected.",
+  "admin.proAccess.lead":
+    "Issue a Pro link and a one-time 30-day code after offline payment. Codes work for one provider only.",
+  "admin.proAccess.provider": "Provider",
+  "admin.proAccess.makeCode": "Make access code",
+  "admin.proAccess.makeLink": "Copy pro link",
+  "admin.proAccess.codes": "Issued codes",
+  "admin.proAccess.noCodes": "No codes issued yet.",
+  "admin.proAccess.link": "Pro link (send it on WhatsApp)",
   "admin.audit.lead": "Append-only record of console actions, newest first.",
   "admin.audit.limit": "Showing latest {count} of {total}",
 
@@ -129,6 +138,8 @@ const adminChrome: Catalogue = {
   "admin.audit.action.add_availability_exception": "Added availability exception",
   "admin.audit.action.add_complementary": "Added suggestion",
   "admin.audit.action.remove_complementary": "Removed suggestion",
+  "admin.audit.action.make_access_code": "Issued Pro access code",
+  "admin.audit.action.make_pro_link": "Issued Pro link",
   "admin.audit.action.unknown": "Recorded change",
 
   "admin.confirm.approve.title": "Approve this provider?",

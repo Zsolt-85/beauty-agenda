@@ -637,13 +637,14 @@ test("the admin console is sectioned, readable and confirms destructive actions"
   await openConsole(page);
 
   const rail = page.getByRole("navigation", { name: "Admin sections" });
-  await expect(rail.getByRole("link")).toHaveCount(6);
+  await expect(rail.getByRole("link")).toHaveCount(7);
   for (const label of [
     "Overview",
     "Providers",
     "Bookings",
     "Services",
     "Credits",
+    "Pro access",
     "Audit",
   ]) {
     await expect(rail.getByRole("link", { name: label })).toBeVisible();
@@ -656,6 +657,7 @@ test("the admin console is sectioned, readable and confirms destructive actions"
     "Bookings",
     "Services",
     "Credits",
+    "Pro access",
     "Audit",
   ]) {
     await expect(page.getByRole("region", { name, exact: true })).toBeVisible();

@@ -18,6 +18,7 @@ import type {
   Booking,
   ComplementaryService,
   Profile,
+  ProviderAccessCode,
   ReferralCredit,
   RegisterProviderInput,
 } from "@/lib/db/types";
@@ -236,6 +237,7 @@ export async function getAdminState() {
     complementaryServices,
     bookings,
     referralCredits,
+    accessCodes,
   ] = await Promise.all([
     supabase.from("profiles").select("*").order("created_at", { ascending: true }),
     supabase.from("admin_actions").select("*").order("created_at", { ascending: true }),
@@ -245,6 +247,7 @@ export async function getAdminState() {
     supabase.from("complementary_services").select("*"),
     supabase.from("bookings").select("*"),
     supabase.from("referral_credits").select("*"),
+    supabase.from("provider_access_codes").select("*").order("created_at", { ascending: false }),
   ]);
   for (const result of [
     profiles,
@@ -255,6 +258,7 @@ export async function getAdminState() {
     complementaryServices,
     bookings,
     referralCredits,
+    accessCodes,
   ]) {
     if (result.error) throw new RouteError(result.error.message, 502);
   }
@@ -270,6 +274,7 @@ export async function getAdminState() {
     availabilityExceptions: availabilityExceptions.data ?? [],
     complementaryServices: (complementaryServices.data ?? []) as ComplementaryService[],
     bookings: typedBookings,
+    providerAccessCodes: (accessCodes.data ?? []) as ProviderAccessCode[],
     metrics: computeAdminMetrics({
       profiles: (profiles.data ?? []) as Profile[],
       bookings: typedBookings,
