@@ -6,6 +6,8 @@
  * city/category values, legacy client messages and platform reviews are
  * rendered exactly as stored — they are never translated or rewritten.
  */
+import { proEn, proHu, proRo } from "./pro-messages";
+
 export type Locale = "ro" | "hu" | "en";
 
 export const LOCALES: readonly Locale[] = ["ro", "hu", "en"];
@@ -333,6 +335,7 @@ const ro: Catalogue = {
   "my.invalidLink": "Acest link este invalid sau a expirat.",
   "my.status.unknown": "Stare necunoscută",
   ...adminChrome,
+  ...proRo,
 };
 
 const hu: Catalogue = {
@@ -517,6 +520,7 @@ const hu: Catalogue = {
   "my.invalidLink": "Ez a link érvénytelen vagy lejárt.",
   "my.status.unknown": "Ismeretlen állapot",
   ...adminChrome,
+  ...proHu,
 };
 
 const en: Catalogue = {
@@ -700,6 +704,7 @@ const en: Catalogue = {
   "my.invalidLink": "This link is invalid or has expired.",
   "my.status.unknown": "Unknown status",
   ...adminChrome,
+  ...proEn,
 };
 
 const catalogues: Record<Locale, Catalogue> = { ro, hu, en };

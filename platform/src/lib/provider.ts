@@ -85,7 +85,11 @@ export async function applyProviderAction(
   action: string,
   body: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const input = (body.input && typeof body.input === "object" ? body.input : {}) as Record<string, unknown>;
+  // The desk posts fields at the top level; callers with an explicit `input`
+  // object are supported too. `action` itself is ignored by every branch.
+  const input = (
+    body.input && typeof body.input === "object" ? body.input : body
+  ) as Record<string, unknown>;
   const client = getSupabaseAdminClient();
 
   switch (action) {
