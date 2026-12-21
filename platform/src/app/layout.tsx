@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import RemoteFonts from "@/components/remote-fonts";
-import { BRAND, wordmark } from "@/lib/brand";
+import { wordmark } from "@/lib/brand";
 import { DEFAULT_LOCALE, isLocale, t } from "@/lib/i18n/messages";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: `${wordmark()} — ${BRAND.domain}`,
+  title: `${wordmark()} — booking pentru specialiști`,
   description: t(DEFAULT_LOCALE, "catalog.subtitle"),
 };
 

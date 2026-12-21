@@ -23,6 +23,21 @@ describe("UI chrome translations", () => {
     }
   });
 
+  it("uses the corrected wording in every locale", () => {
+    expect(t("ro", "register.form.proofUrl")).toBe("Link către dovadă");
+    expect(t("ro", "my.review")).toBe("Lasă o recenzie");
+    expect(t("ro", "review.reason.notOwner")).toBe(
+      "Doar clientul care a făcut programarea poate lăsa o recenzie.",
+    );
+    expect(t("hu", "booking.error.phone")).toBe(
+      "A telefonszámnak román mobil számnak kell lennie.",
+    );
+    expect(t("hu", "register.category.nails")).toBe("Körömápolás");
+    expect(t("hu", "catalog.hero.subtitle")).toContain("szabad időpontokat");
+    expect(t("en", "catalog.hero.subtitle")).toContain("real availability");
+    expect(t("en", "profile.service.reserve")).toBe("Book");
+  });
+
   it("falls back to the key for unknown strings and validates locales", () => {
     expect(t("ro", "missing.key")).toBe("missing.key");
     expect(isLocale("hu")).toBe(true);

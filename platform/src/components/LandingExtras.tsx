@@ -1,6 +1,6 @@
-import { BRAND } from "@/lib/brand";
 import { FAQ_ITEMS, GALLERY } from "@/lib/content";
 import { t, type Locale } from "@/lib/i18n/messages";
+import type { ProviderContactLinks } from "@/lib/provider-contact";
 import styles from "./LandingExtras.module.css";
 
 /**
@@ -8,7 +8,13 @@ import styles from "./LandingExtras.module.css";
  * the original FAQ and the real gallery. Business text is shown verbatim;
  * only section labels and link names are translated.
  */
-export default function LandingExtras({ locale }: { locale: Locale }) {
+export default function LandingExtras({
+  locale,
+  contact,
+}: {
+  locale: Locale;
+  contact: ProviderContactLinks;
+}) {
   return (
     <div className={styles.sections}>
       <section className={styles.section} aria-labelledby="profile-contact-heading">
@@ -16,15 +22,15 @@ export default function LandingExtras({ locale }: { locale: Locale }) {
           {t(locale, "profile.contact.title")}
         </h2>
         <div className={styles.links}>
-          <a className={styles.primary} href={BRAND.whatsapp}>
+          <a className={styles.primary} href={contact.whatsapp}>
             {t(locale, "profile.contact.whatsapp")}
           </a>
-          <a className={styles.secondary} href={BRAND.phoneHref}>
-            {t(locale, "profile.contact.call")} · {BRAND.phoneDisplay}
+          <a className={styles.secondary} href={contact.phoneHref}>
+            {t(locale, "profile.contact.call")} · {contact.phoneDisplay}
           </a>
           <a
             className={styles.secondary}
-            href={BRAND.facebook}
+            href={contact.facebook}
             target="_blank"
             rel="noopener noreferrer"
           >

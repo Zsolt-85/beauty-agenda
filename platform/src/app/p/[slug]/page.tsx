@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import ComplementaryServices from "@/components/complementary-services";
 import LandingExtras from "@/components/LandingExtras";
+import { providerContact } from "@/lib/provider-contact";
 import ProviderRail from "@/components/ProviderRail";
 import ReviewList from "@/components/ReviewList";
 import ServiceList from "@/components/ServiceList";
@@ -218,7 +219,7 @@ export default async function ProviderProfilePage({
             locale={locale}
           />
 
-          <LandingExtras locale={locale} />
+          <LandingExtras locale={locale} contact={providerContact(profile)} />
         </div>
 
         <ProviderRail
