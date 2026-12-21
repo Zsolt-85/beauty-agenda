@@ -6,6 +6,7 @@
  * city/category values, legacy client messages and platform reviews are
  * rendered exactly as stored — they are never translated or rewritten.
  */
+import { helpEn, helpHu, helpRo } from "./help-messages";
 import { proEn, proHu, proRo } from "./pro-messages";
 
 export type Locale = "ro" | "hu" | "en";
@@ -347,6 +348,7 @@ const ro: Catalogue = {
   "my.status.unknown": "Stare necunoscută",
   ...adminChrome,
   ...proRo,
+  ...helpRo,
 };
 
 const hu: Catalogue = {
@@ -532,6 +534,7 @@ const hu: Catalogue = {
   "my.status.unknown": "Ismeretlen állapot",
   ...adminChrome,
   ...proHu,
+  ...helpHu,
 };
 
 const en: Catalogue = {
@@ -716,6 +719,7 @@ const en: Catalogue = {
   "my.status.unknown": "Unknown status",
   ...adminChrome,
   ...proEn,
+  ...helpEn,
 };
 
 const catalogues: Record<Locale, Catalogue> = { ro, hu, en };

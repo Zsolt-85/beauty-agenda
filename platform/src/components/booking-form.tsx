@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import ComplementaryServices from "@/components/complementary-services";
 import DayStrip, { type BookingDay } from "@/components/DayStrip";
 import SlotList, { type SlotOption } from "@/components/SlotList";
+import InfoTip from "@/components/help/InfoTip";
 import Alert from "@/components/ui/Alert";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
@@ -291,6 +292,7 @@ export default function BookingForm({
               <h3 id="booking-time-heading" ref={timeHeadingRef} tabIndex={-1}>
                 {t(locale, "booking.step2.title")}
               </h3>
+              <InfoTip text={t(locale, "help.booking.1")} />
               <DayStrip days={days} selected={selectedDay} onSelect={selectDay} />
               <p className={styles.timezone} data-testid="booking-timezone">
                 {interpolate(t(locale, "booking.timezone"), { zone: BUSINESS_TIME_ZONE })}

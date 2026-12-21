@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import Alert from "@/components/ui/Alert";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
+import HelpButton from "@/components/help/HelpButton";
 import Modal from "@/components/ui/Modal";
 import type { AdminMetrics } from "@/lib/admin";
 import type {
@@ -180,6 +181,7 @@ export default function AdminPage() {
       <header className={styles.pageHead}>
         <h1>{adminText("admin.title")}</h1>
         <p>{adminText("admin.subtitle")}</p>
+        <HelpButton locale="en" page="admin" />
       </header>
 
       <div className={styles.layout}>

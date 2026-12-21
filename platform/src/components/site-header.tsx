@@ -7,6 +7,7 @@ import {
 } from "@/lib/i18n/messages";
 import { localeHref, publicNavParams, signedNavParams } from "@/lib/links";
 import BottomNav from "./BottomNav";
+import HelpButton, { type HelpPage } from "./help/HelpButton";
 import styles from "./site-header.module.css";
 
 /**
@@ -16,6 +17,16 @@ import styles from "./site-header.module.css";
  * does not: public tabs receive safe filters only and the bookings tab alone
  * receives signed state. Provider content never passes through `t()`.
  */
+function helpPageOf(pathname: string): HelpPage {
+  if (pathname.startsWith("/p/")) return "profile";
+  if (pathname.startsWith("/book/")) return "booking";
+  if (pathname.startsWith("/my")) return "my";
+  if (pathname.startsWith("/review/")) return "review";
+  if (pathname.startsWith("/register")) return "register";
+  if (pathname.startsWith("/pro")) return "pro";
+  return "catalog";
+}
+
 export default function SiteHeader({
   locale,
   pathname = "/",
@@ -62,6 +73,7 @@ export default function SiteHeader({
             </a>
           ))}
         </nav>
+        <HelpButton locale={locale} page={helpPageOf(pathname)} />
       </header>
       <BottomNav
         locale={locale}

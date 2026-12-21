@@ -3,6 +3,7 @@ import ProviderCard from "@/components/ProviderCard";
 import SiteHeader, { countLabel } from "@/components/site-header";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
+import InfoTip from "@/components/help/InfoTip";
 import {
   averageRating,
   groupByProfile,
@@ -77,6 +78,7 @@ export default async function HomePage({
             <input type="hidden" name="locale" value={locale} />
             <div className={styles.segment}>
               <label htmlFor="category-filter">{t(locale, "catalog.filter.category")}</label>
+              <InfoTip text={t(locale, "help.catalog.1")} />
               <select id="category-filter" name="category" defaultValue={category}>
                 <option value="">{t(locale, "catalog.filter.all")}</option>
                 {categories.map((value) => (

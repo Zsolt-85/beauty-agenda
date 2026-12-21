@@ -16,7 +16,7 @@ function Card({
   testId,
   children,
 }: {
-  title: string;
+  title: React.ReactNode;
   testId: string;
   children: React.ReactNode;
 }) {
