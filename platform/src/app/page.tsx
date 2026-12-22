@@ -77,8 +77,10 @@ export default async function HomePage({
           >
             <input type="hidden" name="locale" value={locale} />
             <div className={styles.segment}>
-              <label htmlFor="category-filter">{t(locale, "catalog.filter.category")}</label>
-              <InfoTip text={t(locale, "help.catalog.1")} />
+              <div className={styles.labelRow}>
+                <label htmlFor="category-filter">{t(locale, "catalog.filter.category")}</label>
+                <InfoTip text={t(locale, "help.catalog.1")} />
+              </div>
               <select id="category-filter" name="category" defaultValue={category}>
                 <option value="">{t(locale, "catalog.filter.all")}</option>
                 {categories.map((value) => (

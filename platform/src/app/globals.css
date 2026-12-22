@@ -62,6 +62,10 @@ a {
   outline-offset: 2px;
 }
 
+.badge-dock {
+  display: none;
+}
+
 @media (max-width: 767px) {
   /* The badge is 64px tall; keep 8px of breathing room under the bottom bar. */
   :root {
@@ -81,16 +85,36 @@ a {
     overscroll-behavior-y: contain;
   }
 
-  /* Opaque dock for the injected badge. */
-  body::after {
-    content: "";
+  /* The reserved strip is a quiet footer, not an empty band. The injected
+     badge sits on its right; the wordmark gives the left side a purpose. */
+  .badge-dock {
+    display: flex;
+    align-items: center;
     position: fixed;
     right: 0;
     bottom: 0;
     left: 0;
     height: var(--nl-badge-zone);
     z-index: 19;
-    background: var(--color-paper);
+    padding: 0 var(--space-4);
+    border-top: 1px solid var(--color-line);
+    background: var(--color-surface);
+    pointer-events: none;
+  }
+
+  .badge-dock-name {
+    font-family: var(--font-display);
+    font-size: 15px;
+    color: var(--color-ink);
+  }
+
+  .badge-dock-name strong {
+    margin-left: var(--space-2);
+    font-family: var(--font-ui);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--color-muted-text);
   }
 }
 

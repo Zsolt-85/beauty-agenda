@@ -7,6 +7,37 @@ import { IMG } from "../../src/lib/images";
  * and the catalog search form must not repeat or mislabel its hints.
  */
 
+test("mobile header keeps help beside the language switcher", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?locale=ro");
+
+  const help = await page.getByTestId("help-button").boundingBox();
+  const langs = await page.getByTestId("language-switcher").boundingBox();
+  expect(help).not.toBeNull();
+  expect(langs).not.toBeNull();
+  expect(Math.abs(help!.y - langs!.y)).toBeLessThan(16);
+});
+
+test("mobile badge strip is a designed footer with the wordmark", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?locale=ro");
+  const dock = page.locator(".badge-dock");
+  await expect(dock).toBeVisible();
+  await expect(dock).toContainText("AGENDA");
+});
+
+test("catalog filter tip sits on the same line as its label", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?locale=ro");
+  const label = page.locator('label[for="category-filter"]');
+  const tip = page.locator('label[for="category-filter"] ~ span');
+  const l = await label.boundingBox();
+  const t = await tip.boundingBox();
+  expect(l).not.toBeNull();
+  expect(t).not.toBeNull();
+  expect(Math.abs(l!.y - t!.y)).toBeLessThan(14);
+});
+
 test("provider card photos stay inside the mosaic and above the text", async ({ page }) => {
   await page.goto("/");
   const card = page.locator('[data-testid="catalog-grid"] li').first();

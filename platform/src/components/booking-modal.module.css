@@ -30,6 +30,12 @@
   font-size: 20px;
 }
 
+.headingRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .summary {
   display: flex;
   align-items: flex-start;

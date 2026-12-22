@@ -62,6 +62,12 @@
   min-width: 0;
 }
 
+.labelRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .segment label {
   color: var(--color-muted-text);
   font-size: 12px;

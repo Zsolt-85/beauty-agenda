@@ -56,24 +56,26 @@ export default function SiteHeader({
           <a href={localeHref("/", locale)}>{t(locale, "nav.catalog")}</a>
           <a href={localeHref("/register", locale)}>{t(locale, "nav.register")}</a>
         </nav>
-        <nav
-          className={styles.langs}
-          aria-label={t(locale, "nav.language")}
-          data-testid="language-switcher"
-        >
-          {LOCALES.map((target) => (
-            <a
-              key={target}
-              className={styles.lang}
-              href={languageHref(target)}
-              hrefLang={target}
-              aria-current={target === locale ? "page" : undefined}
-            >
-              {target.toUpperCase()}
-            </a>
-          ))}
-        </nav>
-        <HelpButton locale={locale} page={helpPageOf(pathname)} />
+        <div className={styles.headerEnd}>
+          <nav
+            className={styles.langs}
+            aria-label={t(locale, "nav.language")}
+            data-testid="language-switcher"
+          >
+            {LOCALES.map((target) => (
+              <a
+                key={target}
+                className={styles.lang}
+                href={languageHref(target)}
+                hrefLang={target}
+                aria-current={target === locale ? "page" : undefined}
+              >
+                {target.toUpperCase()}
+              </a>
+            ))}
+          </nav>
+          <HelpButton locale={locale} page={helpPageOf(pathname)} />
+        </div>
       </header>
       <BottomNav
         locale={locale}

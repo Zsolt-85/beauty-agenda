@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import RemoteFonts from "@/components/remote-fonts";
-import { wordmark } from "@/lib/brand";
+import { BRAND, wordmark } from "@/lib/brand";
 import { DEFAULT_LOCALE, isLocale, t } from "@/lib/i18n/messages";
 import "./globals.css";
 
@@ -35,6 +35,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </a>
         <div id="main-content" tabIndex={-1}>
           {children}
+        </div>
+        <div className="badge-dock" aria-hidden="true">
+          <span className="badge-dock-name">
+            {BRAND.first} <strong>{BRAND.last}</strong>
+          </span>
         </div>
       </body>
     </html>

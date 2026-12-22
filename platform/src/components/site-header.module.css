@@ -51,6 +51,12 @@
   text-decoration: underline;
 }
 
+.headerEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .langs {
   display: inline-flex;
   gap: var(--space-1);
@@ -84,5 +90,19 @@
 
   .nav {
     display: none;
+  }
+
+  .headerEnd {
+    gap: var(--space-1);
+  }
+
+  .langs {
+    gap: 0;
+  }
+
+  .lang {
+    min-width: 36px;
+    min-height: 40px;
+    font-size: 11px;
   }
 }

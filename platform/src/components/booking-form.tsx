@@ -289,10 +289,12 @@ export default function BookingForm({
               <p className={styles.step}>
                 {interpolate(t(locale, "booking.step"), { current: "2" })}
               </p>
-              <h3 id="booking-time-heading" ref={timeHeadingRef} tabIndex={-1}>
-                {t(locale, "booking.step2.title")}
-              </h3>
-              <InfoTip text={t(locale, "help.booking.1")} />
+              <div className={styles.headingRow}>
+                <h3 id="booking-time-heading" ref={timeHeadingRef} tabIndex={-1}>
+                  {t(locale, "booking.step2.title")}
+                </h3>
+                <InfoTip text={t(locale, "help.booking.1")} />
+              </div>
               <DayStrip days={days} selected={selectedDay} onSelect={selectDay} />
               <p className={styles.timezone} data-testid="booking-timezone">
                 {interpolate(t(locale, "booking.timezone"), { zone: BUSINESS_TIME_ZONE })}
