@@ -92,6 +92,21 @@ test("provider stats count cross-bookings from clients originally referred by th
   expect((await desk.json()).stats.crossBookings).toBeGreaterThanOrEqual(1);
 });
 
+test("shows the salon address and encodes it in the map link", async ({ page, request }) => {
+  const address = "Str. Mihai Viteazu 12, Bl. B";
+  expect(
+    (await request.patch(`${REST}/rest/v1/profiles?id=eq.${PROFILE}`, {
+      headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+      data: { address },
+    })).status(),
+  ).toBe(200);
+
+  await page.goto("/p/restore-by-maya?locale=ro");
+  await expect(page.getByText(address)).toBeVisible();
+  const href = await page.getByTestId("area-map-link").getAttribute("href");
+  expect(href).toContain("Str.%20Mihai%20Viteazu%2012%2C%20Bl.%20B");
+});
+
 test("Pro edits appear on the public profile and in catalog search", async ({ page }) => {
   await page.goto(`/pro?locale=ro&token=${link()}`);
   await page.getByTestId("pro-salon-name").fill("Maya Studio");

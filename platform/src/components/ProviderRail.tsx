@@ -47,8 +47,9 @@ function isOpenNow(rules: AvailabilityRule[], now: Date): boolean {
 }
 
 /**
- * The sticky profile rail. There is no street address in the data model, so
- * the real map link searches an area by city + category only and says so.
+ * The sticky profile rail. When the professional has published a salon
+ * address, it is shown and used for the map search; otherwise the map link
+ * searches the city + category area and says so.
  */
 export default function ProviderRail({
   profile,
@@ -62,7 +63,9 @@ export default function ProviderRail({
   locale: Locale;
 }) {
   const bookHref = localeHref(`/book/${profile.id}`, locale);
-  const mapQuery = encodeURIComponent(`${profile.city} ${profile.category}`);
+  const mapQuery = encodeURIComponent(
+    profile.address ? `${profile.city} ${profile.address}` : `${profile.city} ${profile.category}`,
+  );
   const mapHref = `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
   const open = isOpenNow(rules, new Date());
 
@@ -78,6 +81,11 @@ export default function ProviderRail({
         <span>{profile.city}</span>
         <Badge>{profile.category}</Badge>
       </p>
+      {profile.address && (
+        <p className={styles.address} data-testid="profile-address">
+          {profile.address}
+        </p>
+      )}
       <a
         className={styles.mapLink}
         href={mapHref}
@@ -87,7 +95,9 @@ export default function ProviderRail({
       >
         {t(locale, "profile.map.area")}
       </a>
-      <p className={styles.note}>{t(locale, "profile.map.note")}</p>
+      <p className={styles.note}>
+        {t(locale, profile.address ? "profile.map.addressNote" : "profile.map.note")}
+      </p>
 
       <section className={styles.hours} aria-labelledby="rail-hours-heading">
         <h2 id="rail-hours-heading">{t(locale, "profile.hours")}</h2>
