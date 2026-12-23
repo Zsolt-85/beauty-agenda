@@ -255,7 +255,12 @@ export function ProfileSection({
   onAction: ProAction;
 }) {
   const contact = data.profile.contact ?? {};
-  const star = ` ${t(locale, "common.required")}`;
+  const star = (
+    <>
+      {" "}
+      <span aria-hidden="true" className={styles.required}>{t(locale, "common.required")}</span>
+    </>
+  );
   const [businessName, setBusinessName] = useState(data.profile.business_name);
   const [ownerName, setOwnerName] = useState(data.profile.owner_name);
   const [phone, setPhone] = useState(data.profile.phone_e164);

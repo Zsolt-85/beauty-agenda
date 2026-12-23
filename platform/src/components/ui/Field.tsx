@@ -6,10 +6,12 @@ export interface FieldProps {
   label: string;
   hint?: string;
   error?: string;
+  /** Visual required marker; the control's `required` attribute carries a11y. */
+  required?: boolean;
   children: ReactNode;
 }
 
-export default function Field({ id, label, hint, error, children }: FieldProps) {
+export default function Field({ id, label, hint, error, required, children }: FieldProps) {
   // Associate the visible hint/error with its control automatically: every
   // Field child is a single labelled input, select or textarea.
   // Only one description node is rendered: the error replaces the hint. Point
@@ -32,6 +34,11 @@ export default function Field({ id, label, hint, error, children }: FieldProps) 
     <div className={styles.field}>
       <label className={styles.label} htmlFor={id}>
         {label}
+        {required && (
+          <span className={styles.star} aria-hidden="true">
+            {" "}*
+          </span>
+        )}
       </label>
       {control}
       {error ? (

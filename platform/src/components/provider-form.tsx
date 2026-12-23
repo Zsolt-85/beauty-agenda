@@ -105,10 +105,10 @@ export default function ProviderForm({ locale }: { locale: Locale }) {
   return (
     <form className={styles.form} onSubmit={handleSubmit}>
       <div className={styles.fields}>
-        <Field id="businessName" label={t(locale, "register.form.businessName")}>
+        <Field id="businessName" label={t(locale, "register.form.businessName")} required>
           <input id="businessName" name="businessName" autoComplete="organization" required />
         </Field>
-        <Field id="ownerName" label={t(locale, "register.form.ownerName")}>
+        <Field id="ownerName" label={t(locale, "register.form.ownerName")} required>
           <input id="ownerName" name="ownerName" autoComplete="name" required />
         </Field>
         <Field
@@ -116,6 +116,7 @@ export default function ProviderForm({ locale }: { locale: Locale }) {
           label={t(locale, "register.form.phone")}
           hint={t(locale, "register.form.phone.hint")}
           error={fieldErrors.phone}
+          required
         >
           <input
             id="phone"
@@ -127,7 +128,7 @@ export default function ProviderForm({ locale }: { locale: Locale }) {
             required
           />
         </Field>
-        <Field id="category" label={t(locale, "register.form.category")}>
+        <Field id="category" label={t(locale, "register.form.category")} required>
           <select id="category" name="category" defaultValue="" required>
             <option value="" disabled>
               {t(locale, "register.form.category.choose")}
@@ -139,7 +140,7 @@ export default function ProviderForm({ locale }: { locale: Locale }) {
             ))}
           </select>
         </Field>
-        <Field id="city" label={t(locale, "register.form.city")}>
+        <Field id="city" label={t(locale, "register.form.city")} required>
           <input id="city" name="city" autoComplete="address-level2" required />
         </Field>
         <Field
@@ -147,6 +148,7 @@ export default function ProviderForm({ locale }: { locale: Locale }) {
           label={t(locale, "register.form.proofUrl")}
           hint={t(locale, "register.form.proofUrl.hint")}
           error={fieldErrors.proofUrl}
+          required
         >
           <input
             id="proofUrl"

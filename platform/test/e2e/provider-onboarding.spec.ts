@@ -104,6 +104,11 @@ test("the registration screen has localized chrome, a tel phone and a proof exam
   await expect(page.getByLabel(/card|payment|invoice|deposit|fee/i)).toHaveCount(0);
 });
 
+test("registration marks its six required fields with a star", async ({ page }) => {
+  await page.goto("/register?locale=en");
+  await expect(page.locator('label[for] span[aria-hidden="true"]', { hasText: "*" })).toHaveCount(6);
+});
+
 test("registration is pending and invisible until an admin approves it", async ({
   page,
   request,
