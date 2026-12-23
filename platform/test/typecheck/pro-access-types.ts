@@ -13,6 +13,8 @@ const profile: Profile = {
   status: "active",
   trial_ends_at: null,
   pro_access_until: "2026-12-26T00:00:00.000Z",
+  address: "Str. Mihai Viteazu 12",
+  legal_name: "Maya Wellness SRL",
   contact: {
     phoneDisplay: "0040 770 441 923",
     whatsapp: "https://wa.me/40770441923",

@@ -70,6 +70,10 @@ export interface Profile {
   trial_ends_at: IsoTimestamp | null;
   /** End of the metered Pro desk access; null means no access. */
   pro_access_until: IsoTimestamp | null;
+  /** Optional public salon address / area; shown on the profile when set. */
+  address: string | null;
+  /** Optional registered business name, kept in Pro/admin records only. */
+  legal_name: string | null;
   /** Optional per-provider contact links; global brand links are the fallback. */
   contact: ProviderContact;
   created_at: IsoTimestamp;
