@@ -110,7 +110,9 @@ test("admin console issues a code and a pro link from the Pro access section", a
   await expect(page.getByTestId("admin-code-list")).toContainText(/BA-30-[A-Z2-9]{4}/);
 
   await page.getByTestId("admin-make-link").click();
-  await expect(page.getByTestId("admin-pro-link")).toHaveValue(/^.+\..+$/);
+  await expect(page.getByTestId("admin-pro-link")).toHaveValue(
+    /^https?:\/\/[^/]+\/pro\?token=.+\..+$/,
+  );
 
   await page.getByRole("link", { name: "Audit" }).click();
   await expect(page.getByTestId("admin-audit-list")).toContainText("Issued Pro access code");

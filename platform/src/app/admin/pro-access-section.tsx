@@ -31,7 +31,11 @@ export default function ProAccessSection({
     });
     if (!response.ok) return;
     const body = await response.json();
-    if (action === "make_pro_link") setLink(body.token ?? "");
+    if (action === "make_pro_link") {
+      const fullUrl = `${window.location.origin}${body.url ?? `/pro?token=${body.token ?? ""}`}`;
+      setLink(fullUrl);
+      void navigator.clipboard?.writeText(fullUrl).catch(() => {});
+    }
     onIssued();
   }
 
