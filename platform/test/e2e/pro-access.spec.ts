@@ -118,3 +118,76 @@ test("admin console issues a code and a pro link from the Pro access section", a
   await expect(page.getByTestId("admin-audit-list")).toContainText("Issued Pro access code");
   await expect(page.getByTestId("admin-audit-list")).toContainText("Issued Pro link");
 });
+
+test("rejects blank required fields without changing the profile", async ({ request }) => {
+  const before = await (await request.get("/api/provider", { headers: providerHeader() })).json();
+  const response = await request.post("/api/provider", {
+    headers: providerHeader(),
+    data: {
+      action: "saveProfile",
+      businessName: "",
+      ownerName: "Maya",
+      phone: "+40770441923",
+      category: "massage",
+      city: "",
+    },
+  });
+  expect(response.status()).toBe(422);
+  const after = await (await request.get("/api/provider", { headers: providerHeader() })).json();
+  expect(after.profile.city).toBe(before.profile.city);
+  expect(after.profile.business_name).toBe(before.profile.business_name);
+});
+
+test("rejects an invalid phone and an unknown category", async ({ request }) => {
+  const base = {
+    action: "saveProfile",
+    businessName: "Restore by Maya",
+    ownerName: "Maya",
+    phone: "+40770441923",
+    category: "massage",
+    city: "Oradea",
+  };
+  expect(
+    (await request.post("/api/provider", { headers: providerHeader(), data: { ...base, phone: "123" } })).status(),
+  ).toBe(422);
+  expect(
+    (await request.post("/api/provider", { headers: providerHeader(), data: { ...base, category: "unknown" } })).status(),
+  ).toBe(422);
+});
+
+test("saves location and registered name through the provider API", async ({ request }) => {
+  const response = await request.post("/api/provider", {
+    headers: providerHeader(),
+    data: {
+      action: "saveProfile",
+      businessName: "Maya Studio",
+      ownerName: "Maya Pop",
+      phone: "0770441923",
+      category: "facial",
+      city: "Cluj-Napoca",
+      address: "Str. Mihai Viteazu 12",
+      legalName: "Maya Wellness SRL",
+      description: "Îngrijire blândă",
+      phoneDisplay: "0040 770 441 923",
+      whatsapp: "https://wa.me/40770441923",
+      facebook: "https://facebook.com/maya",
+    },
+  });
+  expect(response.status()).toBe(200);
+  const desk = await (await request.get("/api/provider", { headers: providerHeader() })).json();
+  expect(desk.profile).toMatchObject({
+    business_name: "Maya Studio",
+    owner_name: "Maya Pop",
+    phone_e164: "+40770441923",
+    category: "facial",
+    city: "Cluj-Napoca",
+    address: "Str. Mihai Viteazu 12",
+    legal_name: "Maya Wellness SRL",
+    description: "Îngrijire blândă",
+  });
+  expect(desk.profile.contact).toMatchObject({
+    phoneDisplay: "0040 770 441 923",
+    whatsapp: "https://wa.me/40770441923",
+    facebook: "https://facebook.com/maya",
+  });
+});

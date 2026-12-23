@@ -10,6 +10,7 @@ import type {
   Profile,
   Service,
 } from "./db/types";
+import { normalizePhone } from "./phone";
 import { redeemAccessCode } from "./pro-access";
 import { computeProviderStats, type ProviderStats } from "./pro-stats";
 import { RouteError } from "./route-error";
@@ -28,6 +29,23 @@ function text(value: unknown, label: string): string {
   const result = typeof value === "string" ? value.trim() : "";
   if (!result) throw new RouteError(`${label} is required`, 422);
   return result;
+}
+
+const CATEGORIES = new Set([
+  "massage",
+  "nails",
+  "facial",
+  "reflexology",
+  "physiotherapy",
+  "brows",
+]);
+
+function optionalText(value: unknown, label: string, max = 200): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") throw new RouteError(`${label} must be text`, 422);
+  const trimmed = value.trim();
+  if (trimmed.length > max) throw new RouteError(`${label} is too long`, 422);
+  return trimmed || null;
 }
 
 function idOf(input: Record<string, unknown>): string {
@@ -217,12 +235,30 @@ export async function applyProviderAction(
     }
 
     case "saveProfile": {
+      const businessName = text(input.businessName, "Salon name");
+      const ownerName = text(input.ownerName, "Owner name");
+      const phone = normalizePhone(text(input.phone, "Phone"));
+      if (!phone) throw new RouteError("Phone must be a Romanian mobile number", 422);
+      const category = text(input.category, "Category");
+      if (!CATEGORIES.has(category)) throw new RouteError("Unknown category", 422);
+      const city = text(input.city, "City");
+
       const contact: Record<string, string> = {};
       for (const key of ["phoneDisplay", "whatsapp", "facebook"] as const) {
-        if (typeof input[key] === "string" && input[key].trim()) contact[key] = input[key].trim();
+        const value = optionalText(input[key], key, 300);
+        if (value) contact[key] = value;
       }
-      const patch: Record<string, unknown> = { contact };
-      if (typeof input.description === "string") patch.description = input.description.trim() || null;
+      const patch: Record<string, unknown> = {
+        business_name: businessName,
+        owner_name: ownerName,
+        phone_e164: phone,
+        category,
+        city,
+        address: optionalText(input.address, "Address"),
+        legal_name: optionalText(input.legalName, "Registered business name"),
+        description: optionalText(input.description, "Description", 1000),
+        contact,
+      };
       const { data, error } = await client
         .from("profiles")
         .update(patch)
