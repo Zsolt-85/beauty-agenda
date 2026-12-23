@@ -22,13 +22,16 @@ configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
 - Next.js App Router pages: catalog, provider profile, booking, client portal
   (`/my`), verified reviews (`/review/[token]`), registration, admin console and
   a self-service Pro desk (`/pro`) with a 7-day free trial and 30-day access codes.
+  The Pro desk edits every profile field (required fields marked `*`), including
+  salon name, owner name, phone, category, city, address and contact links;
+  public profiles show the salon address with a free map-search link.
 - Server-only API routes for registration/admin actions, booking creation and
   changes, reviews, and the completion cron. All privileged writes use the
   service-role key; none of the secrets reach the browser.
 - Retired landing-page essentials were ported into the provider profile: direct
   WhatsApp / phone / Facebook links, the original FAQ and the real photo gallery
   (`src/lib/content.ts`, `src/components/LandingExtras.tsx`).
-- Eight SQL migrations and a two-provider seed:
+- Nine SQL migrations and a two-provider seed:
   - `0001_init.sql` — ten tables, RLS, integrity triggers and indexes. Clients
     have no anon INSERT policy; every write goes through the service-role RPC.
   - `0002_create_booking.sql` — atomic client upsert + booking insert/reschedule.
@@ -47,6 +50,8 @@ configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
   - `0008_enable_code_rls.sql` — corrective RLS enablement for the code table
     (0007 was applied before that statement was added); default-deny keeps codes
     away from the public anon key.
+  - `0009_profile_location.sql` — optional `profiles.address` (public salon
+    location) and `profiles.legal_name` (registered name, Pro/admin records only).
 - UI chrome in RO/HU/EN. Provider-authored text and legacy messages are never
   translated or rewritten.
 - Mobile layout reserves a 72px bottom strip for Netlify's free-plan badge
@@ -55,7 +60,7 @@ configuration is `netlify.toml`, `.env.example` and the SQL migrations/seed.
   The badge cannot cover a link, button or text on any mobile page.
 - A header "How it works" help button and inline balloons explain every view
   in RO/HU/EN (`src/components/help/`); admin help is English-only.
-- 125 unit/schema tests and 73 Playwright e2e tests, including the full launch
+- 125 unit/schema tests and 82 Playwright e2e tests, including the full launch
   happy path, ported content, the mobile badge-overlap guard, Pro access,
   the Pro desk and the help system.
 

@@ -33,7 +33,14 @@ export async function loadCatalog(): Promise<CatalogData> {
   const supabase = await getSupabaseServerClient();
   const [profiles, services, availabilityRules, reviews, complementary] =
     await Promise.all([
-      supabase.from("profiles").select("*").eq("status", "active"),
+      // Public projection only: never serialize private Pro/admin fields such
+      // as legal_name or pro_access_until into page data.
+      supabase
+        .from("profiles")
+        .select(
+          "id, slug, owner_name, business_name, phone_e164, category, city, description, brochure, proof_url, status, trial_ends_at, contact, address, created_at",
+        )
+        .eq("status", "active"),
       supabase.from("services").select("*").eq("active", true),
       supabase.from("availability_rules").select("*"),
       supabase.from("reviews").select("*"),

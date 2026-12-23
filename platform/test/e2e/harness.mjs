@@ -354,6 +354,13 @@ async function handleRest(req, res, url) {
   if (req.method === "GET") {
     let rows = table(name).filter((row) => matches(row, filtersOf(url)));
     if (role === "anon") rows = rows.filter((row) => publicVisible(name, row));
+    const select = url.searchParams.get("select");
+    if (select && select.trim() !== "*") {
+      const columns = select.split(",").map((c) => c.trim()).filter(Boolean);
+      if (!columns.includes("*")) {
+        rows = rows.map((row) => Object.fromEntries(columns.map((c) => [c, row[c]])));
+      }
+    }
     respond(res, 200, rows, req);
     return;
   }

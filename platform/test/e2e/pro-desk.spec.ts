@@ -107,6 +107,20 @@ test("shows the salon address and encodes it in the map link", async ({ page, re
   expect(href).toContain("Str.%20Mihai%20Viteazu%2012%2C%20Bl.%20B");
 });
 
+test("registered business name never appears in public page source", async ({ request }) => {
+  const secret = "SECRET-LEGAL-NAME-42";
+  expect(
+    (await request.patch(`${REST}/rest/v1/profiles?id=eq.${PROFILE}`, {
+      headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+      data: { legal_name: secret },
+    })).status(),
+  ).toBe(200);
+
+  const response = await request.get("/p/restore-by-maya?locale=ro");
+  expect(response.status()).toBe(200);
+  expect(await response.text()).not.toContain(secret);
+});
+
 test("Pro edits appear on the public profile and in catalog search", async ({ page }) => {
   await page.goto(`/pro?locale=ro&token=${link()}`);
   await page.getByTestId("pro-salon-name").fill("Maya Studio");
