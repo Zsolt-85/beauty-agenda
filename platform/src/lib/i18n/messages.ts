@@ -174,6 +174,7 @@ const ro: Catalogue = {
   "nav.search": "Caută",
   "nav.bookings": "Rezervări",
   "common.close": "Închide",
+  "common.required": "*",
 
   "catalog.title": "Furnizori în marketplace",
   "catalog.subtitle": "Toți furnizorii verificați sunt vizibili pentru oricine.",
@@ -361,6 +362,7 @@ const hu: Catalogue = {
   "nav.search": "Keresés",
   "nav.bookings": "Foglalások",
   "common.close": "Bezárás",
+  "common.required": "*",
 
   "catalog.title": "Szolgáltatók a piactéren",
   "catalog.subtitle": "Minden ellenőrzött szolgáltató mindenki számára látható.",
@@ -547,6 +549,7 @@ const en: Catalogue = {
   "nav.search": "Search",
   "nav.bookings": "Bookings",
   "common.close": "Close",
+  "common.required": "*",
 
   "catalog.title": "Providers on the marketplace",
   "catalog.subtitle": "Every verified provider is visible to everyone.",

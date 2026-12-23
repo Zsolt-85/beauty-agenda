@@ -92,6 +92,25 @@ test("provider stats count cross-bookings from clients originally referred by th
   expect((await desk.json()).stats.crossBookings).toBeGreaterThanOrEqual(1);
 });
 
+test("Pro edits appear on the public profile and in catalog search", async ({ page }) => {
+  await page.goto(`/pro?locale=ro&token=${link()}`);
+  await page.getByTestId("pro-salon-name").fill("Maya Studio");
+  await page.getByTestId("pro-owner-name").fill("Maya Pop");
+  await page.getByTestId("pro-phone").fill("0770441923");
+  await page.getByTestId("pro-category").selectOption("facial");
+  await page.getByTestId("pro-city").fill("Cluj-Napoca");
+  await page.getByTestId("pro-address").fill("Str. Mihai Viteazu 12");
+  await page.getByTestId("pro-legal-name").fill("Maya Wellness SRL");
+  await page.getByTestId("pro-save-profile").click();
+  await expect(page.getByTestId("pro-salon-name")).toHaveValue("Maya Studio");
+
+  await page.goto("/p/restore-by-maya?locale=ro");
+  await expect(page.getByRole("heading", { name: "Maya Studio", exact: true })).toBeVisible();
+
+  await page.goto("/?city=Cluj-Napoca&locale=ro");
+  await expect(page.getByText("Maya Studio")).toBeVisible();
+});
+
 test("a service added in the desk is audited with the provider actor", async ({ page, request }) => {
   await page.goto(`/pro?locale=ro&token=${link()}`);
   await page.getByTestId("pro-service-name").fill("Masaj de probă");

@@ -243,6 +243,8 @@ export function HoursSection({
   );
 }
 
+const CATEGORY_KEYS = ["massage", "nails", "facial", "reflexology", "physiotherapy", "brows"] as const;
+
 export function ProfileSection({
   locale,
   data,
@@ -253,33 +255,79 @@ export function ProfileSection({
   onAction: ProAction;
 }) {
   const contact = data.profile.contact ?? {};
+  const star = ` ${t(locale, "common.required")}`;
+  const [businessName, setBusinessName] = useState(data.profile.business_name);
+  const [ownerName, setOwnerName] = useState(data.profile.owner_name);
+  const [phone, setPhone] = useState(data.profile.phone_e164);
+  const [category, setCategory] = useState(data.profile.category);
+  const [city, setCity] = useState(data.profile.city);
+  const [address, setAddress] = useState(data.profile.address ?? "");
+  const [legalName, setLegalName] = useState(data.profile.legal_name ?? "");
   const [description, setDescription] = useState(data.profile.description ?? "");
-  const [phone, setPhone] = useState(contact.phoneDisplay ?? "");
+  const [phoneDisplay, setPhoneDisplay] = useState(contact.phoneDisplay ?? "");
   const [whatsapp, setWhatsapp] = useState(contact.whatsapp ?? "");
   const [facebook, setFacebook] = useState(contact.facebook ?? "");
 
   return (
     <Card title={t(locale, "pro.profile.title")} testId="pro-profile">
+      <p className={styles.muted}>{t(locale, "pro.profile.requiredNote")}</p>
       <form
         className={styles.stack}
         onSubmit={(event) => {
           event.preventDefault();
-          onAction("saveProfile", {
+          void onAction("saveProfile", {
+            businessName,
+            ownerName,
+            phone,
+            category,
+            city,
+            address,
+            legalName,
             description,
-            phoneDisplay: phone,
+            phoneDisplay,
             whatsapp,
             facebook,
           });
         }}
       >
-        <label>
-          {t(locale, "pro.profile.description")}
+        <label>{t(locale, "pro.profile.salonName")}{star}
+          <input data-testid="pro-salon-name" value={businessName} onChange={(e) => setBusinessName(e.target.value)} required />
+        </label>
+        <label>{t(locale, "pro.profile.ownerName")}{star}
+          <input data-testid="pro-owner-name" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} required />
+        </label>
+        <label>{t(locale, "pro.profile.phone")}{star}
+          <input data-testid="pro-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+        </label>
+        <label>{t(locale, "pro.profile.category")}{star}
+          <select data-testid="pro-category" value={category} onChange={(e) => setCategory(e.target.value)} required>
+            {CATEGORY_KEYS.map((key) => (
+              <option key={key} value={key}>{t(locale, `register.category.${key}`)}</option>
+            ))}
+          </select>
+        </label>
+        <label>{t(locale, "pro.profile.city")}{star}
+          <input data-testid="pro-city" value={city} onChange={(e) => setCity(e.target.value)} required />
+        </label>
+        <label>{t(locale, "pro.profile.address")}
+          <input data-testid="pro-address" value={address} onChange={(e) => setAddress(e.target.value)} />
+        </label>
+        <label>{t(locale, "pro.profile.legalName")}
+          <input data-testid="pro-legal-name" value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+        </label>
+        <label>{t(locale, "pro.profile.description")}
           <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
-        <label>{t(locale, "pro.profile.phone")}<input value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
-        <label>{t(locale, "pro.profile.whatsapp")}<input type="url" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="https://wa.me/…" /></label>
-        <label>{t(locale, "pro.profile.facebook")}<input type="url" value={facebook} onChange={(e) => setFacebook(e.target.value)} placeholder="https://facebook.com/…" /></label>
-        <button className={styles.primary} type="submit">{t(locale, "pro.profile.save")}</button>
+        <label>{t(locale, "pro.profile.phoneDisplay")}
+          <input value={phoneDisplay} onChange={(e) => setPhoneDisplay(e.target.value)} />
+        </label>
+        <label>{t(locale, "pro.profile.whatsapp")}
+          <input type="url" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="https://wa.me/…" />
+        </label>
+        <label>{t(locale, "pro.profile.facebook")}
+          <input type="url" value={facebook} onChange={(e) => setFacebook(e.target.value)} placeholder="https://facebook.com/…" />
+        </label>
+        <button className={styles.primary} data-testid="pro-save-profile" type="submit">{t(locale, "pro.profile.save")}</button>
       </form>
     </Card>
   );
